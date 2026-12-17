@@ -35,6 +35,15 @@ jobs:
             openpilot/selfdrive/modeld/internal_model_selection.py
             openpilot/selfdrive/modeld/modeld.py
             openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/long_mpc.py
+            openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/stop_obstacle_math.py
+            openpilot/selfdrive/controls/tests/test_stop_obstacle_math.py
+            openpilot/selfdrive/carrot/traffic_stop.py
+            openpilot/selfdrive/modeld/cheddar_runtime.py
+            openpilot/selfdrive/modeld/generic_model_runtime.py
+            openpilot/selfdrive/modeld/precompiled_artifact.py
+            openpilot/selfdrive/modeld/output_validation.py
+            openpilot/selfdrive/modeld/constants.py
+            openpilot/selfdrive/modeld/tests/test_scarab_io_contract.py
             openpilot/selfdrive/controls/lib/longitudinal_planner.py
             openpilot/selfdrive/controls/tests/test_long_mpc_blended_stop.py
             rust/tools/device_build.sh
@@ -45,6 +54,17 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      - name: Install host test dependencies
+        run: python -m pip install --disable-pip-version-check numpy pytest
+
+      - name: Run MPC and Scarab contract unit tests
+        env:
+          PYTHONPATH: .
+        run: |
+          python -m pytest -q \
+            openpilot/selfdrive/controls/tests/test_stop_obstacle_math.py \
+            openpilot/selfdrive/modeld/tests/test_scarab_io_contract.py
 
       - name: Validate changed integration contracts
         run: python tools/ci/ev6_test_branch_validation.py
