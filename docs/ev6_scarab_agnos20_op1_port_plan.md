@@ -1,4 +1,4 @@
-# EV6 Scarab / openpilot 1.0 full-stack test branch plan
+# EV6 Scarab / openpilot 1.0 full-stack test branch plan (AGNOS upgrade deferred)
 
 Date: 2026-12-17
 Target branch: `work/ev6-scarab-agnos20-op1`
@@ -43,11 +43,10 @@ The original Carrot branches and active vehicle installation must remain untouch
    - Do not build a separate traffic-light detector unless the official Scarab interface requires one. The 1.0 model is trained to use visual cues such as traffic-light state, brake lights, road geometry, and surrounding vehicles in its future predictions.
    - Ensure the model's action/plan and smart-lead fusion are actually connected to the longitudinal controller. Merely loading Scarab does not activate these behaviors.
 
-6. AGNOS 20:
-   - Port the official C4 AGNOS 20 image/manifest and required updater semantics as a separate gated stage.
-   - Retain Carrot's resumable downloads, digest-bound confirmation, update lock, retries, and rollback safeguards where compatible.
-   - Validate C4 partition layout, boot chain, A/B slot behavior, Qualcomm GPU/HTP, cameras, USB, Panda, Wi-Fi/Bluetooth and thermal behavior before any flash.
-   - Do not flash or replace the current C4 OS during source-only development.
+6. AGNOS 20 (explicitly deferred by the user on 2026-12-17):
+   - Keep the existing CarrotPilot AGNOS version and manifests unchanged.
+   - Do not port AGNOS 20 images, manifests, updater logic, partition layouts, bootloader, or system changes in this workstream.
+   - Reconsider the OS upgrade only after Scarab, openpilot 1.0 driving behavior, and EV6 compatibility have passed source, replay, and parked-C4 validation.
 
 7. Safety and compatibility:
    - Keep Hyundai EV6 HDA2 vehicle identification, CAN-FD, longitudinal control integration, panda safety model, actuator limits and diagnostic paths.
@@ -68,7 +67,7 @@ E. Port full Autospeed and personality selection into the longitudinal planning 
 
 F. Port end-to-end lateral action semantics while retaining EV6-specific actuator and safety constraints.
 
-G. Port AGNOS 20 as a separate release/OS milestone after source and runtime validation.
+G. Keep AGNOS 20 completely out of this implementation; preserve the currently installed CarrotPilot AGNOS version.
 
 H. Run static checks, unit tests, model output shape tests, route replay, Hyundai EV6 CAN/safety tests, and parked C4 validation before any road test. Road testing is not a substitute for replay or safety validation.
 
@@ -102,7 +101,7 @@ H. Run static checks, unit tests, model output shape tests, route replay, Hyunda
 - Scarab model loading, Autospeed mode selection, curve/personality shaping, and smart-lead fusion are source-integrated but not yet unit-tested, replay-tested, or C4-tested.
 - The full openpilot 1.0 planner is not a wholesale replacement: the existing Carrot MPC and vehicle-specific longitudinal wrapper remain. The Scarab path uses the model action/plan, curve-speed offset, personality boost, cruise cap, and model/radar lead fusion, but it still needs replay comparison against official 1.0 to verify equivalent behavior and identify any residual Carrot overrides.
 - The lateral action path is connected through the existing modelV2 action/geometry flow, but the Scarab model must still be validated against the EV6's steering limits, actuator delay, lane modes, and CAN-FD behavior.
-- AGNOS 20 remains a separate, unflashed milestone. No Panda firmware or active C4 installation has been changed.
+- AGNOS 20 is deferred by the user; no AGNOS manifest, updater, partition, or OS changes are in scope. No Panda firmware or active C4 installation has been changed.
 - The currently available GitHub file-edit interface does not provide a full checkout, shell, model build, replay, or unit-test runner. GitHub source commits are not evidence that compilation or runtime validation passed.
 
 ## Acceptance criteria
@@ -113,6 +112,6 @@ H. Run static checks, unit tests, model output shape tests, route replay, Hyunda
 - Set speed is respected as a maximum cap.
 - Existing Carrot legacy decision paths cannot silently override Scarab decisions.
 - EV6 actuator/safety integration remains intact and tested.
-- AGNOS 20 is installed only after separate boot/update/rollback validation.
+- Existing AGNOS remains unchanged throughout this workstream. Any later AGNOS 20 upgrade requires a separate user-approved project and boot/update/rollback validation.
 - Sleep warning remains excluded.
 - Normal reboot does not trigger a full compile.
