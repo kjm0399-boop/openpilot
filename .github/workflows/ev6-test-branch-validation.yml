@@ -36,6 +36,8 @@ jobs:
             openpilot/common/params.py
             openpilot/common/file_chunker.py
             openpilot/selfdrive/modeld/helpers.py
+            openpilot/selfdrive/modeld/big_model.py
+            openpilot/selfdrive/modeld/big_model_status.py
             openpilot/selfdrive/modeld/internal_model.py
             openpilot/selfdrive/modeld/cheddar_model.py
             openpilot/system/camerad/cameras/nv12_info.py
@@ -75,7 +77,7 @@ jobs:
 
       - name: Run MPC and Scarab contract unit tests
         env:
-          PYTHONPATH: .
+          PYTHONPATH: .:opendbc_repo
         run: |
           python -m pytest -q \
             openpilot/selfdrive/controls/tests/test_stop_obstacle_math.py \
