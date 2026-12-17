@@ -1,6 +1,21 @@
-from types import SimpleNamespace
+import sys
+from types import ModuleType, SimpleNamespace
 
 import numpy as np
+
+# These tests exercise the pure lead-trajectory method, not CasADi codegen or
+# the compiled Acados solver. Keep those unrelated native dependencies out of
+# the host-only test while importing the production LongitudinalMpc method.
+interfaces = ModuleType("opendbc.car.interfaces")
+interfaces.ACCEL_MIN = -4.0
+sys.modules.setdefault("opendbc.car.interfaces", interfaces)
+casadi = ModuleType("casadi")
+casadi.SX = object
+casadi.vertcat = lambda *args: None
+sys.modules.setdefault("casadi", casadi)
+solver = ModuleType("openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.c_generated_code.acados_ocp_solver_pyx")
+solver.AcadosOcpSolverCython = object
+sys.modules.setdefault(solver.__name__, solver)
 
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import (
   LongitudinalMpc,
