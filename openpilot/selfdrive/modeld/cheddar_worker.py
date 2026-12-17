@@ -34,6 +34,7 @@ def main():
   import numpy as np
   from openpilot.selfdrive.modeld.cheddar_adapter import CheddarAdapter
   from openpilot.selfdrive.modeld.output_validation import validate_compiled_output
+  from openpilot.selfdrive.modeld.parse_model_outputs import Parser
 
   adapter = CheddarAdapter(load_bundle(pkl), width, height)
   packed = adapter.packed
@@ -49,8 +50,14 @@ def main():
       shared_inputs[:] = packed
       adapter.bind_shared(shared_inputs)
       output = np.ndarray((adapter.count,), np.float32, buffer=shared, offset=input_bytes)
+      parser = Parser()
       for _ in range(3):
-        validate_compiled_output(adapter.run(), adapter.count)
+        result = adapter.run()
+        validate_compiled_output(result, adapter.count)
+        # Validate the complete ModelV2 parser contract before the parent
+        # marks Scarab ready and enables Scarab-specific planner behavior.
+        parser.parse_outputs({name: result[np.newaxis, section].copy()
+                              for name, section in adapter.output_slices.items()})
       adapter.reset_state()
       info = {'size': total, 'layout': layout, 'input_bytes': input_bytes, 'output_count': adapter.count,
               'frame_size': adapter.frame_size, 'checkpoint': adapter.checkpoint,
