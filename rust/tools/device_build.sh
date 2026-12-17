@@ -315,7 +315,7 @@ native_inputs_changed() {
   changed=$(git diff --name-only "$base" "$head") || return 0
   while IFS= read -r path; do
     case "$path" in
-      rust/Cargo.toml|rust/Cargo.lock|rust/ci/runtime/build-args.json|rust/crates/*|rust/vendor/*|rust/tools/device_build.sh|rust/tools/device_rustc.sh|rust/tools/device_cxx.sh|rust/tools/generate_manager_cars.py|rust/tools/build*.py|panda/*|opendbc_repo/*|msgq_repo/*|rednose_repo/*|tinygrad_repo/*|cereal/*|SConstruct|site_scons/*|launch_env.sh)
+      rust/Cargo.toml|rust/Cargo.lock|rust/ci/runtime/build-args.json|rust/crates/*|rust/vendor/*|rust/tools/device_rustc.sh|rust/tools/device_cxx.sh|rust/tools/generate_manager_cars.py|rust/tools/build*.py|panda/*|opendbc_repo/*|msgq_repo/*|rednose_repo/*|tinygrad_repo/*|cereal/*|SConstruct|site_scons/*|launch_env.sh)
         return 0 ;;
       *.c|*.cc|*.cpp|*.h|*.hh|*.hpp|*.rs|*.capnp|*.proto|*.pyx|*.pxd|*.pxi|*/build.rs|*/SConscript|*/CMakeLists.txt)
         return 0 ;;
