@@ -11,7 +11,37 @@ from openpilot.selfdrive.modeld import cheddar_runtime as runtime
 from openpilot.selfdrive.modeld import internal_model_selection as selection
 
 ROOT = Path(__file__).resolve().parent
+MODEL = ROOT / 'models/scarab.onnx'
 ARTIFACT = ROOT / 'models/scarab_tinygrad.pkl'
+CAMERA_RESOLUTIONS = ((1928, 1208), (1344, 760))
+# Bump only when the compiled graph/warp format or compile invocation changes.
+COMPILE_CONTRACT_VERSION = 'scarab-c4-compile-v1'
+
+
+def compile_identity(device):
+  """Hash only inputs that change the compiled model, not ordinary worker code.
+
+  The ONNX digest is checked on every boot so a replaced model can never be
+  silently paired with a stale compiled artifact. Runtime/adapter/worker source
+  changes do not force a 10-minute model recompilation; bump the explicit
+  contract version if their changes alter the serialized compiled graph.
+  """
+  with MODEL.open('rb') as stream:
+    model_sha256 = hashlib.file_digest(stream, 'sha256').hexdigest()
+  if model_sha256 != runtime.MODEL_SHA256:
+    raise ValueError(f'unexpected Scarab ONNX SHA-256: {model_sha256}')
+
+  identity = hashlib.sha256()
+  identity.update('\0'.join((COMPILE_CONTRACT_VERSION, device, runtime.REVISION,
+                              runtime.ARCHIVE_SHA256, runtime.MODEL_SHA256,
+                              *(f'{width}x{height}' for width, height in CAMERA_RESOLUTIONS))).encode())
+  # These files directly define ONNX compilation, persistent-bundle encoding,
+  # camera warp compilation, and the C4 NV12 frame layout.
+  for source in (Path(runtime.__file__), ROOT / 'precompiled_artifact.py',
+                 ROOT.parents[1] / 'system/camerad/cameras/nv12_info.py'):
+    identity.update(source.name.encode())
+    identity.update(source.read_bytes())
+  return identity.hexdigest()
 
 
 def prepare():
@@ -24,16 +54,10 @@ def prepare():
     device = get_tg_input_devices('openpilot.selfdrive.modeld.modeld', False)['WARP_DEV']
     if device == 'CPU' and sys.platform != 'darwin':
       device = 'CPU:LLVM'
-    identity = hashlib.sha256(device.encode())
-    for source in (Path(__file__), Path(runtime.__file__), ROOT / 'precompiled_artifact.py',
-                   ROOT / 'generic_model_runtime.py', ROOT / 'cheddar_adapter.py',
-                   ROOT / 'cheddar_model.py', ROOT / 'cheddar_worker.py',
-                   ROOT / 'internal_model_selection.py',
-                   ROOT.parents[1] / 'system/camerad/cameras/nv12_info.py'):
-      identity.update(source.read_bytes())
+    identity = compile_identity(device)
     runtime.ensure_runtime(ARTIFACT.parent / '.cheddar-runtime')
     marker = ARTIFACT.with_suffix('.stamp')
-    if ARTIFACT.is_file() and marker.is_file() and marker.read_text() == identity.hexdigest():
+    if ARTIFACT.is_file() and marker.is_file() and marker.read_text() == identity:
       selection.mark_ready()
       return
     env = os.environ | {'DEV': device, 'OPENBLAS_NUM_THREADS': '1', 'OMP_NUM_THREADS': '1'}
@@ -41,11 +65,12 @@ def prepare():
       env.update(IMAGE='1', FLOAT16='1', NOLOCALS='1', JIT_BATCH_SIZE='0', OPENPILOT_HACKS='1')
     with tempfile.TemporaryDirectory(dir=ARTIFACT.parent, prefix='.scarab-') as directory:
       output = Path(directory) / ARTIFACT.name
-      subprocess.run([sys.executable, runtime.__file__, '--onnx', str(ROOT / 'models/scarab.onnx'),
-                      '--output', str(output), '--camera-resolutions', '1928x1208', '1344x760'],
+      subprocess.run([sys.executable, runtime.__file__, '--onnx', str(MODEL),
+                      '--output', str(output), '--camera-resolutions',
+                      *(f'{width}x{height}' for width, height in CAMERA_RESOLUTIONS)],
                      env=env, check=True, timeout=600)
       output.replace(ARTIFACT)
-      marker.write_text(identity.hexdigest())
+      marker.write_text(identity)
     selection.mark_ready()
   except Exception:
     traceback.print_exc()
