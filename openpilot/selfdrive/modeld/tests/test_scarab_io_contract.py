@@ -70,7 +70,7 @@ def valid_bundle_contract(monkeypatch):
      "lane_lines_prob", "desire_pred", "meta", "lead_prob", "lead", "plan", "desire_state"))}
   monkeypatch.setattr(cheddar_adapter, "model_metadata",
                       lambda bundle, device: (CHECKPOINT, slices, pairs, 2580))
-  output_specs = {"outputs": ((2580,), "float32", "CPU")}
+  output_specs = {"outputs": ((1, 2580), "float32", "CPU")}
   output_specs.update({"next_" + name: (shape, dtype, "CPU") for name, (shape, dtype) in states.items()})
   return {"model_sha256": MODEL_SHA256, "runtime_revision": REVISION,
           "input_specs": specs, "output_specs": output_specs}
@@ -114,7 +114,7 @@ def test_scarab_bundle_contract_rejects_missing_parser_output(monkeypatch):
 
 def test_scarab_bundle_contract_rejects_wrong_flat_output_shape(monkeypatch):
   bundle = valid_bundle_contract(monkeypatch)
-  bundle["output_specs"]["outputs"] = ((2579,), "float32", "CPU")
+  bundle["output_specs"]["outputs"] = ((1, 2579), "float32", "CPU")
   with pytest.raises(ValueError, match="flattened output tensor"):
     cheddar_adapter.validate_scarab_bundle_contract(bundle)
 
