@@ -74,7 +74,7 @@ jobs:
     name: Real Scarab ONNX CPU contract and inference
     needs: static-host-validation
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 20 # bounded host-only ONNX check
     steps:
       - name: Checkout pinned Scarab model with Git LFS
         uses: actions/checkout@v4
