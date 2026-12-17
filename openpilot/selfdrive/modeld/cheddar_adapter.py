@@ -39,6 +39,9 @@ def validate_scarab_bundle_contract(bundle):
                       'lead', 'plan', 'desire_state'}
   if not required_outputs.issubset(output_slices):
     raise ValueError('internal model parser output names mismatch')
+  action_slice = output_slices.get('action')
+  if action_slice is None or action_slice.stop - action_slice.start != 2:
+    raise ValueError('internal model action output contract mismatch')
   for name, section in output_slices.items():
     if section.start is None or section.stop is None or section.start < 0 or section.stop > count or section.stop <= section.start:
       raise ValueError(f'invalid internal model output slice: {name}')
