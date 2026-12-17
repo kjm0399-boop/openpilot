@@ -125,8 +125,9 @@ class CheddarModelState:
     except BaseException:
       self.close()
       raise
-    # Scarab advances image/desire/feature history together inside ONNX. Even
-    # catch-up calls produce a complete current-frame policy, as upstream does.
+    # Scarab advances image/desire/feature history together inside ONNX.
+    # Catch-up calls run the policy to advance recurrent state, but do not publish
+    # an action from a camera frame that was already dropped.
     raw = result.copy() if os.getenv('SEND_RAW_PRED') else None
     outputs = self.parser.parse_outputs({name: result[np.newaxis, section] for name, section in self.output_slices.items()})
     if os.getenv('SEND_RAW_PRED'):
