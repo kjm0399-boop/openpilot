@@ -157,3 +157,29 @@ The official v1.0 `longitudinal_planner.py` is 149 lines in the inspected blob; 
 ### Source-diff status
 
 The comparisons above are source-level inventories and code-structure findings. No runtime benchmark, model inference, unit test, replay, Panda firmware build, or AGNOS image build has been executed. The working branch remains an audit/port-preparation branch; no active driving code or AGNOS manifest was changed by this follow-up.
+
+
+## Model artifact and driver sleep-detection follow-up (2026-12-17)
+
+### Scarab artifact acquisition is not present as a simple catalog entry
+
+- The official v1.0 `modeld/models/README.md` only documents viewing ONNX networks; the official model runtime loads a precompiled tinygrad pickle from `modeld_pkl_path()`.
+- The official C4/QCOM path expects `driving_tinygrad.pkl`; Chestnut uses `big_driving_tinygrad.pkl`. The model runtime reads input specs, output specs, recurrent state pairs, and output-slice metadata directly from that artifact.
+- The Carrot fork's N16 catalog instead points at an external manifest and declares a different tensor contract, with a custom Jetson spec/release path for the external runtime. No official Scarab artifact URL, signed manifest, SHA-256, file size, or QCOM runtime compatibility artifact was found in the inspected v1.0 source tree.
+- Therefore, do not invent a Scarab catalog entry or reuse N16's manifest. Before code integration, the exact official Scarab artifact distribution and device-specific artifact need to be identified and verified. If comma does not publicly expose the artifact or its redistribution terms, the safe path is an adapter against a legitimately obtained official artifact, not mirroring model weights into this fork.
+
+### Always-on sleep warning is a separate driver-monitoring integration
+
+- The official v1.0 driver-monitoring process emits a `sleepProb` field from the `sleep_prob_<suffix>` model output, alongside eye, face, sunglasses, and phone probabilities.
+- This is not implemented by the driving Scarab model or the longitudinal planner. It requires a compatible driver-monitoring model artifact, output parser, and warning/state logic that can remain active while openpilot is disengaged.
+- The Carrot branch's driver-monitoring path must be compared independently before enabling the always-on behavior; simply adding a sleep probability field does not establish that the warning is active offroad or that power/thermal policy is safe.
+
+### Updated implementation gate
+
+The first source-code change should not be a model catalog edit. It should be a non-driving compatibility/provenance layer that:
+1. represents a Scarab artifact only when an exact trusted manifest (URL, SHA-256, size, tensor schema, target backend) is available;
+2. rejects missing, untrusted, or mismatched artifacts before model initialization;
+3. keeps the current Carrot model selected by default and does not alter planner outputs;
+4. includes parser/unit tests using synthetic tensor metadata and invalid-artifact cases.
+
+No model weights or trusted official Scarab artifact metadata were found in the public source tree inspected for this audit, so no Scarab runtime or catalog entry was added.
