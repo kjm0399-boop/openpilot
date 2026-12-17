@@ -68,6 +68,7 @@ def valid_bundle_contract(monkeypatch):
   slices = {name: slice(index, index + 1) for index, name in enumerate(
     ("pose", "wide_from_device_euler", "road_transform", "lane_lines", "road_edges",
      "lane_lines_prob", "desire_pred", "meta", "lead_prob", "lead", "plan", "desire_state"))}
+  slices["action"] = slice(12, 14)
   monkeypatch.setattr(cheddar_adapter, "model_metadata",
                       lambda bundle, device: (CHECKPOINT, slices, pairs, 2580))
   output_specs = {"outputs": ((1, 2580), "float32", "CPU")}
@@ -81,7 +82,7 @@ def test_scarab_bundle_contract_accepts_pinned_recurrent_and_parser_contract(mon
   device, checkpoint, slices, pairs, count = cheddar_adapter.validate_scarab_bundle_contract(bundle)
   assert device == "CPU"
   assert count == 2580
-  assert len(slices) == 12
+  assert len(slices) == 13
   assert set(pairs) == {"state_img_q", "state_desire_q", "state_feat_q"}
 
 
@@ -96,6 +97,18 @@ def test_scarab_bundle_contract_rejects_wrong_recurrent_state_shape(monkeypatch)
   bundle = valid_bundle_contract(monkeypatch)
   bundle["input_specs"]["state_img_q"] = ((1, 5, 6, 128, 256), "uint8", "CPU")
   with pytest.raises(ValueError, match="recurrent contract"):
+    cheddar_adapter.validate_scarab_bundle_contract(bundle)
+
+
+def test_scarab_bundle_contract_rejects_missing_action_output(monkeypatch):
+  bundle = valid_bundle_contract(monkeypatch)
+  original = cheddar_adapter.model_metadata
+  def missing_action(bundle, device):
+    checkpoint, slices, pairs, count = original(bundle, device)
+    slices.pop("action")
+    return checkpoint, slices, pairs, count
+  monkeypatch.setattr(cheddar_adapter, "model_metadata", missing_action)
+  with pytest.raises(ValueError, match="action output contract"):
     cheddar_adapter.validate_scarab_bundle_contract(bundle)
 
 
