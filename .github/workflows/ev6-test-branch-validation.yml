@@ -69,3 +69,30 @@ jobs:
 
       - name: Validate changed integration contracts
         run: python tools/ci/ev6_test_branch_validation.py
+
+  scarab-onnx-cpu-validation:
+    name: Real Scarab ONNX CPU contract and inference
+    needs: static-host-validation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout pinned Scarab model with Git LFS
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          lfs: true
+          sparse-checkout: |
+            tools/modeld/validate_scarab_onnx_cpu.py
+            openpilot/selfdrive/modeld/models/scarab.onnx
+          sparse-checkout-cone-mode: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install ONNX CPU validation dependencies
+        run: python -m pip install --disable-pip-version-check numpy onnx onnxruntime
+
+      - name: Check and execute actual Scarab ONNX graph
+        run: python tools/modeld/validate_scarab_onnx_cpu.py
