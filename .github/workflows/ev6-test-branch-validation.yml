@@ -138,6 +138,10 @@ jobs:
             openpilot/selfdrive/modeld/models/scarab.onnx
             openpilot/selfdrive/modeld/runtimes/tinygrad-9ae5c0bd3d41b172e156ad3298b7be17d9321afe.tar.gz
             openpilot/selfdrive/modeld/cheddar_runtime.py
+            openpilot/selfdrive/modeld/cheddar_adapter.py
+            openpilot/selfdrive/modeld/generic_model_runtime.py
+            openpilot/selfdrive/modeld/parse_model_outputs.py
+            openpilot/selfdrive/modeld/constants.py
             openpilot/selfdrive/modeld/precompiled_artifact.py
             openpilot/common/file_chunker.py
             openpilot/system/camerad/cameras/nv12_info.py
