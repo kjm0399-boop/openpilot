@@ -116,3 +116,44 @@ jobs:
 
       - name: Check and execute actual Scarab ONNX graph
         run: python tools/modeld/validate_scarab_onnx_cpu.py
+
+  scarab-tinygrad-cpu-compile:
+    name: Pinned Tinygrad CPU compile, warp build and artifact execution
+    needs: [static-host-validation, scarab-onnx-cpu-validation]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      DEV: CPU
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+      PYTHONPATH: .
+    steps:
+      - name: Checkout pinned model, compiler runtime and minimal integration
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          lfs: true
+          sparse-checkout: |
+            tools/modeld/validate_scarab_tinygrad_cpu.py
+            openpilot/selfdrive/modeld/models/scarab.onnx
+            openpilot/selfdrive/modeld/runtimes/tinygrad-9ae5c0bd3d41b172e156ad3298b7be17d9321afe.tar.gz
+            openpilot/selfdrive/modeld/cheddar_runtime.py
+            openpilot/selfdrive/modeld/precompiled_artifact.py
+            openpilot/common/file_chunker.py
+            openpilot/system/camerad/cameras/nv12_info.py
+          sparse-checkout-cone-mode: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install CPU compiler and minimal dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang
+          clang --version
+          python -m pip install --disable-pip-version-check numpy
+
+      - name: Compile Scarab and both camera warps, reload artifact and execute
+        run: python tools/modeld/validate_scarab_tinygrad_cpu.py
