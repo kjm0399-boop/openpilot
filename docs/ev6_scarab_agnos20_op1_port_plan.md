@@ -132,3 +132,12 @@ The Scarab compile cache identity was narrowed. Every boot verifies the actual O
 - GitHub Actions has no push workflow run associated with the current test-branch HEAD. No Python tests, ONNX runtime checks, replay, C4 build, or C4 execution have been run from this session.
 - A source-level review found the current branch intentionally forces Jetlink mode OFF when the isolated Scarab worker is selected; Jetlink's external warp callback is therefore not invoked in that mode. Do not remove or alter the separate eGPU/Jetlink path without a distinct requirement.
 - AGNOS 20 remains explicitly excluded. Do not edit AGNOS manifests, updater, partitions, bootloader, or system image as part of this port.
+
+
+## Normal-startup / first-use compile guard (2026-12-17)
+
+- Scarab remains opt-in; CD210 (`InternalDrivingModel=0`) is the default in both Params and the settings catalog.
+- Normal `modeld` startup now calls `prepare()` in non-explicit mode. If the compiled artifact is missing or stale, it freezes CD210 for that ignition and returns immediately; it never performs the potentially long first-use compile inline with normal startup, even when the vehicle is currently parked.
+- A deliberate offroad preparation is available through the module entry point: from the repository root, with the project's Python environment and `PYTHONPATH=.`, run `python3 openpilot/selfdrive/modeld/internal_model.py`. The script invokes `prepare(explicit=True)`; it refuses to compile if `IsOnroad` is true. A reboot is required before the newly compiled Scarab model is selected.
+- If the isolated Scarab worker fails after successful compilation, the current ignition falls back to CD210 but retains the compiled artifact/stamp. This prevents repeated expensive recompilation after a worker/runtime problem. Cache removal should be a deliberate offroad recovery after diagnosing the cause.
+- Added a unit test asserting that normal modeld startup never installs the runtime or compiles a missing model. This test has been authored but not executed in this GitHub-only session.
