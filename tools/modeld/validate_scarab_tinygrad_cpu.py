@@ -95,7 +95,24 @@ def main():
       if any(not np.isfinite(value).all() for value in parsed.values()):
         raise SystemExit("FAIL ModelV2 parser produced non-finite output")
 
+    # Exercise the production CheddarAdapter, its two compiled NV12 warps,
+    # shared-buffer transfer binding, recurrent state aliases, and parser gate.
+    from openpilot.selfdrive.modeld.cheddar_adapter import CheddarAdapter
+    adapter = CheddarAdapter(bundle, *CAMERAS[0])
+    adapter.views["tfm"][:] = np.eye(3, dtype=np.float32)
+    adapter.views["big_tfm"][:] = np.eye(3, dtype=np.float32)
+    adapter.bind_shared(adapter.packed)
+    adapter_parser = Parser()
+    for _ in range(3):
+      result = adapter.run()
+      if result.shape != (2580,) or result.dtype != np.float32 or not np.isfinite(result).all():
+        raise SystemExit(f"FAIL CheddarAdapter inference output: {result.shape} {result.dtype}")
+      parsed = adapter_parser.parse_outputs({name: result[np.newaxis, section].copy()
+                                             for name, section in adapter.output_slices.items()})
+      if any(not np.isfinite(value).all() for value in parsed.values()):
+        raise SystemExit("FAIL CheddarAdapter parser produced non-finite output")
     Device[Device.DEFAULT].synchronize()
+    print("PASS production CheddarAdapter transfer binding, both NV12 warps and three warmup inferences", flush=True)
     print("PASS pinned Tinygrad CPU compiled inference", flush=True)
     print("PASS recurrent-state output shapes and finite values", flush=True)
     print("PASS three full ModelV2 parser warmup passes", flush=True)
