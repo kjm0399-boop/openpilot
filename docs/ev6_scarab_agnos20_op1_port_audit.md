@@ -247,3 +247,14 @@ The initial audit above predates the isolated Scarab implementation and is retai
 ## Revised scope
 
 The user explicitly deferred AGNOS 20 on 2026-12-17. Keep the currently installed CarrotPilot AGNOS version and all AGNOS manifests/updater/partition/bootloader files unchanged. The current workstream is limited to Scarab and openpilot 1.0 driving behavior, EV6 compatibility, test coverage, and the no-unnecessary-rebuild requirement. Any AGNOS 20 work requires a separate future decision after these validations pass.
+
+
+## Latest static review update (2026-12-17)
+
+- Current test-branch HEAD: `91bfb19c9a5edadbd106207964231cbb73ba82a0`. It is 65 commits ahead and 4 commits behind `bin9208/carrot-rust-dev`; the four base-only commits are fully represented by the copied build script, which has been byte-for-byte compared and matches the current base branch.
+- Scarab selection intentionally remains a dedicated Params setting in this Rust branch. The CarrotWIP `openpilot/common/big_model_catalog.py` implementation is not present in this branch, and importing/copying it would pull in a broader external-model catalog/storage contract that is not required for the isolated internal Scarab experiment. Do not claim selector storage/UI parity with carrot-wip; the current UI setting is wired to Params and is boot-frozen by `internal_model_selection.py`.
+- A further startup risk was removed: normal `modeld` startup no longer compiles Scarab inline, even when parked. Missing/stale cache defers to CD210 for that ignition. First-use compilation is explicit and offroad-only via the module entry point; reboot is required to select the prepared Scarab artifact.
+- Scarab worker startup failures now retain the compiled artifact and stamp, avoiding repeated expensive recompiles on subsequent ignitions. The new regression test checks this behavior, and another test checks that normal startup does not invoke runtime installation/compilation.
+- Static review confirmed `modeld` forces Jetlink mode 0 while the isolated Scarab worker is selected, so the incompatible Jetlink warp callback is not entered in that mode. The existing eGPU/Jetlink path is otherwise retained.
+- The model-to-MPC path is wired through `LongitudinalPlanner.update(... model_v2=...)` only after Scarab worker readiness; only DPathRadar's matched primary physical lead is fused with model lead 0, while leadTwo remains radar-only. The current unit tests cover high-confidence fusion, low-confidence fallback, vision-only fallback, and preservation of Carrot stop obstacles.
+- No GitHub Actions workflow runs are associated with the latest head. All tests described here are authored/source-reviewed but remain unexecuted. C4 build, runtime timing, replay, and EV6 vehicle acceptance are still mandatory blockers.
