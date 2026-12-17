@@ -21,6 +21,7 @@ PYTHON_FILES = (
   "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/long_mpc.py",
   "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/stop_obstacle_math.py",
   "openpilot/selfdrive/controls/tests/test_stop_obstacle_math.py",
+  "openpilot/selfdrive/controls/tests/test_scarab_lead_fusion.py",
   "openpilot/selfdrive/modeld/tests/test_scarab_io_contract.py",
   "openpilot/selfdrive/controls/lib/longitudinal_planner.py",
   "openpilot/selfdrive/controls/tests/test_long_mpc_blended_stop.py",
@@ -64,8 +65,9 @@ def main():
           "CD210 fallback and offroad defer")
 
   modeld = (ROOT / "openpilot/selfdrive/modeld/modeld.py").read_text()
-  require(modeld, ("openpilot_stop_semantics", "should_stop = v_ego < 0.3 and desired_accel < 0.1"),
-          "OpenPilot 1.0 stop semantics")
+  require(modeld, ("openpilot_stop_semantics", "if 'action' not in model_output",
+                  "get_accel_from_plan", "should_stop = v_ego < 0.3 and desired_accel < 0.1"),
+          "OpenPilot 1.0 plan-derived action and stop semantics")
 
   mpc = (ROOT / "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/stop_obstacle_math.py").read_text()
   require(mpc, ("def get_blended_traffic_stop_obstacle_distance",
@@ -75,8 +77,10 @@ def main():
   build = (ROOT / "rust/tools/device_build.sh").read_text()
   require(build, ("device-built", "native_inputs_changed",
                   "Native build inputs unchanged; reusing installed Rust binaries",
-                  "Build skipped in"),
-          "Device build cache gate")
+                  "Build skipped in", "*.S", "*.s", "*.asm", "*.ld", "*.inc",
+                  "rust/ci/runtime/*", "-s \"rust/bin/$binary\"",
+                  "Built binary is missing, non-executable, or empty"),
+          "Device build cache gate and non-empty native binaries")
 
   test = (ROOT / "openpilot/selfdrive/controls/tests/test_long_mpc_blended_stop.py").read_text()
   require(test, ("test_blended_mode_keeps_active_carrot_stop_endpoint_as_mpc_obstacle",
