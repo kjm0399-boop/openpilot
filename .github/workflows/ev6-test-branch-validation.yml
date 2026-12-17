@@ -53,6 +53,7 @@ jobs:
             openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/long_mpc.py
             openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/stop_obstacle_math.py
             openpilot/selfdrive/controls/tests/test_stop_obstacle_math.py
+            openpilot/selfdrive/controls/tests/test_scarab_lead_fusion.py
             openpilot/selfdrive/carrot/traffic_stop.py
             openpilot/selfdrive/modeld/cheddar_runtime.py
             openpilot/selfdrive/modeld/generic_model_runtime.py
@@ -80,6 +81,7 @@ jobs:
         run: |
           python -m pytest -q \
             openpilot/selfdrive/controls/tests/test_stop_obstacle_math.py \
+            openpilot/selfdrive/controls/tests/test_scarab_lead_fusion.py \
             openpilot/selfdrive/controls/tests/test_long_mpc_blended_stop.py \
             openpilot/selfdrive/modeld/tests/test_scarab_io_contract.py \
             openpilot/selfdrive/modeld/tests/test_cheddar_model.py \
