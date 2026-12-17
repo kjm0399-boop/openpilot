@@ -76,9 +76,27 @@ def main():
       value = outputs[f"next_{name}"].numpy()
       if value.shape != shape or not np.isfinite(value).all():
         raise SystemExit(f"FAIL Tinygrad recurrent output: {name} {value.shape}")
+
+    # Match the worker startup gate: parse real compiled-model outputs three
+    # times before treating the Scarab worker as ready. This exercises the
+    # complete ModelV2 parser contract, not only the flattened tensor length.
+    from openpilot.selfdrive.modeld.parse_model_outputs import Parser
+    parser_inputs = {name: flat[section][np.newaxis, :].copy()
+                     for name, section in bundle["output_slices"].items()}
+    for _ in range(3):
+      parsed = Parser().parse_outputs({name: value.copy() for name, value in parser_inputs.items()})
+      required = {"pose", "wide_from_device_euler", "road_transform", "lane_lines",
+                  "road_edges", "lane_lines_prob", "desire_pred", "meta", "lead_prob",
+                  "lead", "plan", "desire_state"}
+      if not required.issubset(parsed):
+        raise SystemExit(f"FAIL ModelV2 parser outputs missing: {required - set(parsed)}")
+      if any(not np.isfinite(value).all() for value in parsed.values()):
+        raise SystemExit("FAIL ModelV2 parser produced non-finite output")
+
     Device[Device.DEFAULT].synchronize()
     print("PASS pinned Tinygrad CPU compiled inference", flush=True)
     print("PASS recurrent-state output shapes and finite values", flush=True)
+    print("PASS three full ModelV2 parser warmup passes", flush=True)
     print("NOTE: CPU compile/inference validates Tinygrad graph serialization and execution, not QCOM GPU kernel compatibility.", flush=True)
 
 
