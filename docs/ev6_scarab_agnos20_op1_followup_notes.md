@@ -51,3 +51,24 @@ Verified differences:
 - No Scarab model artifact was downloaded or added; no official signed model manifest/hash was identified in the inspected source.
 - No driving logic, cereal schema, model catalog, AGNOS manifest, updater, Panda firmware, active C4 installation, or existing branch has been modified.
 - This note is source analysis only; no clone/build/test environment is available through the current GitHub file interface. Do not label this as completed integration or a successful build.
+
+
+## Smart lead implementation trace (additional, exact call sites)
+
+The v1.0 smart lead behavior is more concrete than the initial search suggested. It is implemented across the model output, radar matching, and longitudinal MPC rather than in one standalone planner module.
+
+Inspected upstream v1.0:
+- `openpilot/cereal/log.capnp`: `ModelDataV2.leadsV3` contains three predicted lead tracks; each has probability, probability timestamp, trajectory time, x/y position, velocity, acceleration, and uncertainty arrays.
+- `openpilot/selfdrive/modeld/fill_model_msg.py`: populates all three `leadsV3` tracks from model outputs.
+- `openpilot/selfdrive/controls/radard.py`: filters the two primary lead probabilities and calls `get_lead()` to match each model lead to physical radar tracks, publishing the matched results in `radarState.leadOne/leadTwo`.
+- `openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/long_mpc.py`: `process_lead(model_lead, radar_lead)` starts from the physical radar lead trajectory, then when a model lead is available and the radar lead's model probability is high, fuses the model's predicted acceleration trajectory with the radar trajectory. Near hard-braking situations it smoothly falls back toward the more pessimistic trajectory. The MPC calls this for both leadOne and leadTwo.
+
+Carrot compatibility:
+- The Carrot Rust branch's `ModelDataV2` schema already contains `leadsV3` with the same field ordinals and field meanings as upstream v1.0. It also retains Carrot-only fields, so replacing the schema is unnecessary and unsafe.
+- Carrot's model output fill path already writes `leadsV3`; its parser already decodes the `lead` and `lead_prob` tensors. This means the basic message transport and model-lead decoding path exists in the current branch.
+- Carrot's independent `radard_dpath.py` consumes `modelV2` and its `DPathRadarController` performs its own physical radar/model matching. This path must be compared against upstream `radard.get_lead()` semantics; do not run both radar daemons or overwrite its radarState ownership.
+- Critical gap: Carrot's current custom MPC `process_lead(self, lead)` only consumes the already-published radar lead fields and extrapolates the radar trajectory. It does not receive the corresponding `modelV2.leadsV3[i]` or blend the model-predicted lead acceleration trajectory. The call to `mpc.update()` currently passes `radarState`, not the model message. Thus the upstream smart lead trajectory fusion is not present in the custom MPC path even though Carrot publishes model leads.
+- A narrow candidate port is to pass the current model message into Carrot MPC and add an optional model-trajectory fusion stage to `process_lead`, while retaining Carrot's radar association, cut-in policies, custom follow-distance logic, lead acceleration response, gap/cutout logic, and all existing constraints. It must be disabled by default until offline route replay establishes that model lead ordering/identity matches radar leadOne/leadTwo and that model probability gating is calibrated.
+- The official upstream code also relies on `radarState.leadOne.modelProb` and the radar match identity; Carrot's radarState producer and lead field population must be validated before reusing those thresholds.
+
+This is a much better-defined first software port than replacing the planner. It still requires a real repository checkout, code editing, unit/replay tests, and build; no source changes to the driving stack were made in this source-only inspection.
