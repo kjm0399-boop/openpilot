@@ -22,8 +22,9 @@ def check(path, width, height):
     assert first.shape == (2580,) and np.isfinite(first).all()
     inputs['desire_pulse'][1] = 1
     frames['img'].data[:] = 64
-    changed = model.run(frames, transforms, inputs, True)['raw_pred']
-    assert np.isfinite(changed).all() and not np.array_equal(first, changed)
+    # Catch-up advances recurrent state but must not publish a stale action.
+    changed = model.run(frames, transforms, inputs, True)
+    assert changed is None
     model.reset()
     inputs['desire_pulse'][:] = 0
     frames['img'].data[:] = 128
