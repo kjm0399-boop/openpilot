@@ -109,6 +109,16 @@ def get_safe_obstacle_distance(v_ego, t_follow=None, comfort_brake=COMFORT_BRAKE
     t_follow = get_T_FOLLOW()
   return (v_ego**2) / (2 * comfort_brake) + t_follow * v_ego + stop_distance
 
+def get_blended_traffic_stop_obstacle_distance(stop_distance, cruise_position, v_cruise,
+                                            t_follow, comfort_brake, standstill_distance,
+                                            distance_adjust):
+  """Keep Carrot's confirmed stop point as an MPC obstacle in Scarab blended mode."""
+  cruise_obstacle = cruise_position + get_safe_obstacle_distance(
+    max(0.0, v_cruise), t_follow, comfort_brake, standstill_distance,
+  )
+  return get_traffic_stop_obstacle_distance(stop_distance, cruise_obstacle, distance_adjust)
+
+
 def desired_follow_distance(v_ego, v_lead, comfort_brake, stop_distance, t_follow=None):
   if t_follow is None:
     t_follow = get_T_FOLLOW()
@@ -472,10 +482,11 @@ class LongitudinalMpc:
       desired_follow_distance(v_ego, lead_v_1, comfort_brake, stop_distance, t_follow),
     ])
 
-    if mode == 'blended':
-      stop_x = 1000.0
-    else:
-      v_cruise, stop_x = carrot.v_cruise, carrot.stop_dist
+    # Keep the Carrot stop endpoint available in both ACC and Scarab blended
+    # modes. Previously blended mode replaced it with 1000 m and silently
+    # removed red-light / stop-sign stopping from the MPC obstacle set.
+    v_cruise, stop_x = carrot.v_cruise, carrot.stop_dist
+    if mode != 'blended':
       mode = 'acc' if tesla_stop_active else carrot.mode
 
     # To estimate a safe distance from a moving lead, we calculate how much stopping
@@ -540,8 +551,16 @@ class LongitudinalMpc:
     elif mode == 'blended':
       self.params[:,5] = 1.0
 
-      x_obstacles = np.column_stack([lead_0_obstacle,
-                                     lead_1_obstacle])
+      adjust_dist = get_traffic_stop_distance_adjust(
+        carrot.trafficStopDistanceAdjust,
+        v_ego,
+        getattr(carrot, "trafficStopModelLeadOffset", 0.0),
+      )
+      traffic_stop_obstacle = get_blended_traffic_stop_obstacle_distance(
+        stop_x, x[0], v_cruise, t_follow, comfort_brake, stop_distance, adjust_dist,
+      )
+      x_stop = np.full(N+1, traffic_stop_obstacle)
+      x_obstacles = np.column_stack([lead_0_obstacle, lead_1_obstacle, x_stop])
       cruise_target = T_IDXS * np.clip(v_cruise, v_ego - 2.0, 1e3) + x[0]
       xforward = ((v[1:] + v[:-1]) / 2) * (T_IDXS[1:] - T_IDXS[:-1])
       x = np.cumsum(np.insert(xforward, 0, x[0]))
