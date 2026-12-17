@@ -201,3 +201,8 @@ The active C4 installation on `bin9208/carrot-rust-dev`, the original `ajouatom/
 ### Scarab readiness gate correction (2026-12-17)
 
 Source review found a startup race: planner processes could observe the requested Scarab selection before the internal worker had successfully initialized, then enable Scarab-only MPC fusion while modeld was still preparing or had already fallen back to CD210. The selector now freezes the requested model on first access, exposes a separate `is_ready()` state, and the planner/plannerd only enable Scarab-specific behavior after `CheddarModelState` has started, validated the checkpoint/output contract, and warmed its worker. A worker startup failure records CD210 fallback before Scarab-only planner logic can activate. A regression test covers pre-ready, ready, and fallback states. This is source-level coverage only; tests and C4 startup have not yet run.
+
+
+### Jetlink compatibility guard (2026-12-17)
+
+A further modeld integration check found that Carrot's Jetlink shadow warp callback expects an in-process native model exposing `WARP_DEV` and `warp_images()`. Scarab intentionally runs its QCOM warp inside an isolated worker and does not expose that interface. Calling Jetlink with Scarab selected could therefore fail when Jetlink mode is enabled. The test branch now forces Jetlink shadow mode OFF only while the isolated Scarab model is selected; for CD210 the existing live Jetlink setting remains dynamically read and unchanged. This does not flash or alter Panda/AGNOS, and does not affect the primary eGPU model loader. A worker-backed Jetlink warp bridge remains future work if the user later wants that combination.
