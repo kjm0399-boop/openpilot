@@ -1,0 +1,5 @@
+# Generated Scarab build/runtime cache; keep out of Git status and GitPull.
+/scarab_tinygrad.pkl
+/scarab_tinygrad.stamp
+/.cheddar-runtime/
+/.scarab-*/
