@@ -79,3 +79,18 @@ def test_scarab_first_compile_can_defer_onroad_and_retry_offroad(monkeypatch):
   assert not selection.is_ready()
   selection.mark_ready()
   assert selection.is_ready()
+
+
+def test_deferred_retry_respects_changed_cd210_setting(monkeypatch):
+  params = FakeParams()
+  current_boot = ['boot-deferred-cd210']
+  monkeypatch.setattr(selection, 'Params', lambda: params)
+  monkeypatch.setattr(selection, 'boot_id', lambda: current_boot[0])
+
+  assert selection.freeze() == 'scarab'
+  selection.defer_until_offroad()
+  params.requested = 0
+
+  assert selection.retry_deferred() == 'cd210'
+  assert selection.internal_id() == 'cd210'
+  assert selection.status()['state'] == 'selected'
