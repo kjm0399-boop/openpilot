@@ -26,7 +26,7 @@ def validate_scarab_bundle_contract(bundle):
     raise ValueError('internal model recurrent contract mismatch')
   output_specs = bundle['output_specs']
   flat_output = output_specs.get('outputs')
-  if (flat_output is None or tuple(flat_output[0]) != (2580,)
+  if (flat_output is None or tuple(flat_output[0]) != (1, 2580)
       or np.dtype(flat_output[1]) != np.dtype('float32') or flat_output[2] != device):
     raise ValueError('internal model flattened output tensor contract mismatch')
   for state_name, next_name in state_pairs.items():
