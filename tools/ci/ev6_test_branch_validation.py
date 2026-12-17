@@ -13,7 +13,12 @@ ROOT = Path(__file__).resolve().parents[2]
 
 PYTHON_FILES = (
   "openpilot/selfdrive/modeld/cheddar_worker.py",
+  "openpilot/selfdrive/modeld/cheddar_model.py",
   "openpilot/selfdrive/modeld/cheddar_adapter.py",
+  "openpilot/selfdrive/modeld/helpers.py",
+  "openpilot/selfdrive/modeld/big_model.py",
+  "openpilot/selfdrive/modeld/big_model_status.py",
+  "openpilot/selfdrive/modeld/tests/test_cheddar_model.py",
   "openpilot/selfdrive/modeld/cheddar_model.py",
   "openpilot/selfdrive/modeld/parse_model_outputs.py",
   "openpilot/selfdrive/modeld/internal_model_selection.py",
@@ -100,6 +105,7 @@ def main():
            "test_scarab_bundle_contract_rejects_wrong_recurrent_state_shape"),
           "Scarab I/O contract unit tests")
 
+  subprocess.run([sys.executable, str(ROOT / "tools/ci/test_device_build_cache.py")], cwd=ROOT, check=True)
   print("PASS Scarab/CD210/MPC/build-cache source contracts")
   print("NOTE: static checks only; no ONNX inference, pytest runtime, ARM build, C4 boot, or vehicle test was run.")
 
