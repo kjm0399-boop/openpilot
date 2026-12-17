@@ -18,11 +18,28 @@ jobs:
     name: Scarab and build-cache source checks
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    env:
+      GIT_LFS_SKIP_SMUDGE: "1"
     steps:
-      - name: Checkout isolated test branch
+      - name: Checkout only the files under test
         uses: actions/checkout@v4
         with:
           fetch-depth: 1
+          lfs: false
+          sparse-checkout: |
+            tools/ci/ev6_test_branch_validation.py
+            openpilot/selfdrive/modeld/cheddar_worker.py
+            openpilot/selfdrive/modeld/cheddar_adapter.py
+            openpilot/selfdrive/modeld/cheddar_model.py
+            openpilot/selfdrive/modeld/parse_model_outputs.py
+            openpilot/selfdrive/modeld/internal_model_selection.py
+            openpilot/selfdrive/modeld/modeld.py
+            openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/long_mpc.py
+            openpilot/selfdrive/controls/lib/longitudinal_planner.py
+            openpilot/selfdrive/controls/tests/test_long_mpc_blended_stop.py
+            rust/tools/device_build.sh
+            rust/tools/device_cleanup.sh
+          sparse-checkout-cone-mode: false
 
       - name: Set up Python
         uses: actions/setup-python@v5
