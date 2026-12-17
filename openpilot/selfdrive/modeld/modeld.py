@@ -329,6 +329,13 @@ def main(demo=False):
   small_model = None
   if model is None or USBGPU:
     from openpilot.selfdrive.modeld.internal_model import load as load_internal, prepare as prepare_internal
+    # This test path targets standalone C4. If an eGPU is active, it owns
+    # inference; do not mark the standby internal Scarab as the driving model
+    # or let the planner switch to Scarab semantics behind the eGPU output.
+    if USBGPU:
+      from openpilot.selfdrive.modeld.internal_model_selection import internal_failed, internal_id
+      if internal_id() == 'scarab':
+        internal_failed()
     prepare_internal()
     small_model = load_internal(vipc_client_main.width, vipc_client_main.height, ModelState)
   if model is None:
@@ -346,7 +353,7 @@ def main(demo=False):
   # interface used by Jetlink. Keep Jetlink shadow disabled for this selection
   # until an explicit worker-backed warp bridge is implemented and validated.
   from openpilot.selfdrive.modeld.internal_model_selection import internal_id
-  scarab_selected = internal_id() == 'scarab' and getattr(small_model, 'isolated_runtime', False)
+  scarab_selected = internal_id() == 'scarab' and getattr(model, 'isolated_runtime', False)
   if scarab_selected:
     cloudlog.warning("Jetlink shadow disabled while isolated Scarab model is selected")
 
