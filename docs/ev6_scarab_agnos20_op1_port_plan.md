@@ -89,15 +89,19 @@ H. Run static checks, unit tests, model output shape tests, route replay, Hyunda
 - Added the isolated Scarab adapter, model worker, runtime, and preparation path. The model runs on the C4's internal QCOM backend; no eGPU, Jetson, Chestnut, or Springbok is required for this path.
 - Added an internal-model setting: `0 = CD210`, `1 = Scarab`. New installations default to Scarab; an already-persisted value of 0 remains 0 until explicitly changed. Selection is frozen for a boot, and a failed Scarab preparation/load falls back to CD210 for that boot.
 - `modeld` now prepares the selected internal model and loads Scarab through the worker. The compiled PKL and runtime extraction are cached; subsequent boots skip compilation when the cache identity matches. The first Scarab use on a device can still require a one-time compile (up to the guarded 600-second timeout).
-- Ported official 1.0 model/radar lead trajectory fusion into the Carrot MPC interface. The planner passes `modelV2.leadsV3`; the MPC fuses model acceleration forecasts with matched radar tracks and retains a conservative radar trajectory under hard-braking conditions.
+- Ported official 1.0 model/radar lead trajectory fusion into the Carrot MPC interface. The planner passes `modelV2.leadsV3`; the MPC fuses model acceleration forecasts with matched radar tracks and retains a conservative radar trajectory under hard-braking conditions. Fusion is enabled only when Scarab is the frozen boot selection.
+- Scarab selection forces the planner into the model-led `blended` path even when Carrot's ordinary ACC mode is selected. In this mode, the model trajectory/action drives scene-speed decisions and the set speed remains a maximum cap. Carrot's fast liveTracks radar overlay and stopping-lead filter are bypassed so they cannot replace the model/radar association.
+- Added official 1.0 curve-speed and personality acceleration shaping. Curve deceleration uses the branch's calibrated `liveParameters.roll`; Relaxed/More Relaxed add no acceleration boost, Standard and Aggressive add the official gated boost only when the model plan is running ahead and no curve slowdown is active.
+- The existing lateral path already consumes `modelV2.action.desiredCurvature` in its laneless path and uses modelV2 geometry/lane outputs in lane planning; no separate lateral-controller replacement was needed in this source pass.
+- Added unit-test sources for the Scarab worker interface, boot-frozen selection/fallback, and model/radar lead fusion, plus runtime/alias/model validation scripts. They have not been run.
 - These changes are committed on `work/ev6-scarab-agnos20-op1`; the active C4 branch and the original source repository remain untouched.
 
 ## Remaining blockers / truth status
 
 - The model file and runtime are present in the test branch, but the actual ONNX bytes have not yet been downloaded into a local build environment or compiled on a C4. The pinned SHA-256 is checked by the code at runtime; it has not been independently recomputed in this session.
-- Scarab model loading and smart-lead fusion are source-integrated but not yet unit-tested, replay-tested, or C4-tested.
-- The full openpilot 1.0 longitudinal behavior is not complete yet: set-speed-as-maximum-cap, model-led red/green-light and curve decisions, personality behavior, and removal of conflicting Carrot speed-decision overrides still need porting and verification.
-- Full end-to-end lateral action semantics and EV6-specific controller regression checks remain to be completed.
+- Scarab model loading, Autospeed mode selection, curve/personality shaping, and smart-lead fusion are source-integrated but not yet unit-tested, replay-tested, or C4-tested.
+- The full openpilot 1.0 planner is not a wholesale replacement: the existing Carrot MPC and vehicle-specific longitudinal wrapper remain. The Scarab path uses the model action/plan, curve-speed offset, personality boost, cruise cap, and model/radar lead fusion, but it still needs replay comparison against official 1.0 to verify equivalent behavior and identify any residual Carrot overrides.
+- The lateral action path is connected through the existing modelV2 action/geometry flow, but the Scarab model must still be validated against the EV6's steering limits, actuator delay, lane modes, and CAN-FD behavior.
 - AGNOS 20 remains a separate, unflashed milestone. No Panda firmware or active C4 installation has been changed.
 - The currently available GitHub file-edit interface does not provide a full checkout, shell, model build, replay, or unit-test runner. GitHub source commits are not evidence that compilation or runtime validation passed.
 
