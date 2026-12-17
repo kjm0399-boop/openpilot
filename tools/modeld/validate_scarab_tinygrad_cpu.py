@@ -37,11 +37,11 @@ def read_worker_line(process, timeout, log_path):
         detail = log_path.read_text(errors="replace")[-6000:]
         raise RuntimeError(f"Scarab worker exited ({process.poll()}): {detail}")
       data.extend(chunk)
-      if b"\\n" in data:
-        line, remainder = data.split(b"\\n", 1)
+      if b"\n" in data:
+        line, remainder = data.split(b"\n", 1)
         if remainder:
           raise RuntimeError(f"unexpected extra worker protocol bytes: {remainder!r}")
-        return bytes(line + b"\\n")
+        return bytes(line + b"\n")
   detail = log_path.read_text(errors="replace")[-6000:]
   raise TimeoutError(f"Scarab worker protocol timed out: {detail}")
 
@@ -69,7 +69,7 @@ def check_production_worker(artifact, directory, width, height):
                   "lead", "plan", "desire_state"}
       if not required.issubset(info.get("output_slices", {})):
         raise SystemExit("FAIL production worker parser output slices")
-      for command, expected in ((b"r", b"1\\n"), (b"z", b"Z\\n"), (b"r", b"1\\n")):
+      for command, expected in ((b"r", b"1\n"), (b"z", b"Z\n"), (b"r", b"1\n")):
         process.stdin.write(command)
         process.stdin.flush()
         reply = read_worker_line(process, 60, log_path)
