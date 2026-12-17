@@ -57,7 +57,14 @@ def internal_id():
   state = status()
   if state.get('effective') in ('cd210', 'scarab'):
     return state['effective']
-  return requested_id()
+  # Freeze the requested model on first access so planner and modeld cannot
+  # observe different selections during the same ignition cycle.
+  return freeze()
+
+
+def is_ready():
+  state = status()
+  return state.get('effective') == 'scarab' and state.get('state') == 'ready' and not state.get('failed', False)
 
 
 def mark_ready():
