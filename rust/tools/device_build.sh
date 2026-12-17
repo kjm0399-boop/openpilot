@@ -15,7 +15,7 @@ stamp=$store/device-built
 # removes ignored files. Migrate the last successful build from its durable
 # log before truncating it; this avoids a one-time rebuild after this fix.
 if [[ ! -f $stamp && -x rust/bin/openpilot-launch && -f $store/build.log ]]; then
-  previous=$(sed -n 's/.*Build complete .* for \\([0-9a-f]\\{9\\}\\)$/\\1/p' "$store/build.log" | tail -n 1)
+  previous=$(sed -n 's/.*Build complete .* for \([0-9a-f]\{9\}\)$/\1/p' "$store/build.log" | tail -n 1)
   if [[ -n $previous ]] && git cat-file -e "$previous^{commit}" 2>/dev/null; then
     printf '%s\n' "$previous" > "$stamp"
   fi
