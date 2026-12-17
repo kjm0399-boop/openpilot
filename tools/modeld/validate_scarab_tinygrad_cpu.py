@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 """Compile the pinned Scarab graph with its pinned Tinygrad runtime on CPU."""
 import hashlib
+import json
 import os
 from pathlib import Path
+import selectors
+import subprocess
 import tempfile
+import time
 
 import numpy as np
 
@@ -18,6 +22,71 @@ STATE_SHAPES = {
   "state_desire_q": (132, 1, 8),
   "state_feat_q": (128, 1, 512),
 }
+
+
+def read_worker_line(process, timeout, log_path):
+  with selectors.DefaultSelector() as selector:
+    selector.register(process.stdout, selectors.EVENT_READ)
+    deadline = time.monotonic() + timeout
+    data = bytearray()
+    while time.monotonic() < deadline:
+      if not selector.select(max(0, deadline - time.monotonic())):
+        continue
+      chunk = os.read(process.stdout.fileno(), 4096)
+      if not chunk:
+        detail = log_path.read_text(errors="replace")[-6000:]
+        raise RuntimeError(f"Scarab worker exited ({process.poll()}): {detail}")
+      data.extend(chunk)
+      if b"\\n" in data:
+        line, remainder = data.split(b"\\n", 1)
+        if remainder:
+          raise RuntimeError(f"unexpected extra worker protocol bytes: {remainder!r}")
+        return bytes(line + b"\\n")
+  detail = log_path.read_text(errors="replace")[-6000:]
+  raise TimeoutError(f"Scarab worker protocol timed out: {detail}")
+
+
+def check_production_worker(artifact, directory, width, height):
+  worker = ROOT / "openpilot/selfdrive/modeld/cheddar_worker.py"
+  shared_path = directory / f"worker-{width}x{height}.shared"
+  log_path = directory / f"worker-{width}x{height}.log"
+  shared_path.touch()
+  env = os.environ | {
+    "DEV": "CPU", "IMAGE": "1", "FLOAT16": "1", "NOLOCALS": "1",
+    "JIT_BATCH_SIZE": "0", "OPENPILOT_HACKS": "1", "PYTHONPATH": str(ROOT),
+  }
+  with log_path.open("wb") as log:
+    process = subprocess.Popen([sys.executable, str(worker), str(artifact), str(shared_path), str(width), str(height)],
+                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, bufsize=0, env=env)
+    try:
+      info = json.loads(read_worker_line(process, 180, log_path))
+      if info.get("checkpoint") != "22843c35-4236-4971-bc3b-934fb0cddfc2/40960/b387361f-2abe-4fd3-b341-2f920dcd4aea/1":
+        raise SystemExit("FAIL production worker checkpoint handshake")
+      if info.get("output_count") != 2580 or info.get("frame_size", 0) <= 0:
+        raise SystemExit(f"FAIL production worker shared-memory contract: {info}")
+      required = {"pose", "wide_from_device_euler", "road_transform", "lane_lines",
+                  "road_edges", "lane_lines_prob", "desire_pred", "meta", "lead_prob",
+                  "lead", "plan", "desire_state"}
+      if not required.issubset(info.get("output_slices", {})):
+        raise SystemExit("FAIL production worker parser output slices")
+      for command, expected in ((b"r", b"1\\n"), (b"z", b"Z\\n"), (b"r", b"1\\n")):
+        process.stdin.write(command)
+        process.stdin.flush()
+        reply = read_worker_line(process, 60, log_path)
+        if reply != expected:
+          raise RuntimeError(f"invalid Scarab worker response: {reply!r}, expected {expected!r}")
+      process.stdin.close()
+      if process.wait(timeout=15) != 0:
+        raise RuntimeError(f"Scarab worker exited with {process.returncode}")
+    finally:
+      if process.poll() is None:
+        process.kill()
+        process.wait(timeout=5)
+      process.stdout.close()
+      if process.stdin and not process.stdin.closed:
+        process.stdin.close()
+  shared_path.unlink(missing_ok=True)
+  print(f"PASS production Scarab worker {width}x{height}: startup warmup, shared-memory handshake, inference, reset and restart inference", flush=True)
 
 
 def main():
@@ -113,6 +182,8 @@ def main():
         raise SystemExit("FAIL CheddarAdapter parser produced non-finite output")
     Device[Device.DEFAULT].synchronize()
     print("PASS production CheddarAdapter transfer binding, both NV12 warps and three warmup inferences", flush=True)
+    for width, height in CAMERAS:
+      check_production_worker(artifact, Path(temp_dir), width, height)
     print("PASS pinned Tinygrad CPU compiled inference", flush=True)
     print("PASS recurrent-state output shapes and finite values", flush=True)
     print("PASS three full ModelV2 parser warmup passes", flush=True)
