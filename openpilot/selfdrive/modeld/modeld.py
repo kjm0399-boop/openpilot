@@ -347,7 +347,6 @@ def main(demo=False):
   # until an explicit worker-backed warp bridge is implemented and validated.
   from openpilot.selfdrive.modeld.internal_model_selection import internal_id
   scarab_selected = internal_id() == 'scarab' and getattr(small_model, 'isolated_runtime', False)
-  jetlink_mode = 0 if scarab_selected else params.get_int('JetlinkMode')
   if scarab_selected:
     cloudlog.warning("Jetlink shadow disabled while isolated Scarab model is selected")
 
@@ -482,7 +481,7 @@ def main(demo=False):
                                    sm['carState'].cruiseState.enabled, sm['carControl'].latActive, sm['carControl'].enabled)
     # The native model stays warm, including during external inference. USB work
     # overlaps native computation; no FunctionFS syscall executes in this loop.
-    jetlink.begin(jetlink_mode, jetlink_controls, bufs, transforms, inputs,
+    jetlink.begin(0 if scarab_selected else params.get_int('JetlinkMode'), jetlink_controls, bufs, transforms, inputs,
                   meta_main.frame_id, prepare_only,
                   camera_ready=live_calib_seen and controls_fresh and not params.get_bool('UsbGpuActive'))
     try:
