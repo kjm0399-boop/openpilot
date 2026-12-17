@@ -19,6 +19,9 @@ PYTHON_FILES = (
   "openpilot/selfdrive/modeld/internal_model_selection.py",
   "openpilot/selfdrive/modeld/modeld.py",
   "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/long_mpc.py",
+  "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/stop_obstacle_math.py",
+  "openpilot/selfdrive/controls/tests/test_stop_obstacle_math.py",
+  "openpilot/selfdrive/modeld/tests/test_scarab_io_contract.py",
   "openpilot/selfdrive/controls/lib/longitudinal_planner.py",
   "openpilot/selfdrive/controls/tests/test_long_mpc_blended_stop.py",
 )
@@ -64,7 +67,7 @@ def main():
   require(modeld, ("openpilot_stop_semantics", "should_stop = v_ego < 0.3 and desired_accel < 0.1"),
           "OpenPilot 1.0 stop semantics")
 
-  mpc = (ROOT / "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/long_mpc.py").read_text()
+  mpc = (ROOT / "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/stop_obstacle_math.py").read_text()
   require(mpc, ("def get_blended_traffic_stop_obstacle_distance",
                 "get_traffic_stop_obstacle_distance(stop_distance, cruise_obstacle, distance_adjust)"),
           "Blended MPC stop obstacle")
@@ -79,6 +82,14 @@ def main():
   require(test, ("test_blended_mode_keeps_active_carrot_stop_endpoint_as_mpc_obstacle",
                  "test_blended_mode_inactive_stop_sentinel_does_not_constrain_cruise"),
           "Blended stop regression test presence")
+  require((ROOT / "openpilot/selfdrive/controls/tests/test_stop_obstacle_math.py").read_text(),
+          ("test_safe_obstacle_distance_matches_following_and_braking_terms",
+           "test_blended_mode_smoothly_releases_signal_stop_above_release_boundary"),
+          "MPC stop math unit tests")
+  require((ROOT / "openpilot/selfdrive/modeld/tests/test_scarab_io_contract.py").read_text(),
+          ("test_scarab_output_names_and_tensor_shapes_match_modelv2_parser",
+           "test_scarab_bundle_contract_rejects_wrong_recurrent_state_shape"),
+          "Scarab I/O contract unit tests")
 
   print("PASS Scarab/CD210/MPC/build-cache source contracts")
   print("NOTE: static checks only; no ONNX inference, pytest runtime, ARM build, C4 boot, or vehicle test was run.")
