@@ -230,3 +230,20 @@ A further modeld integration check found that Carrot's Jetlink shadow warp callb
 - Blended mode now adds a third MPC obstacle for the Carrot stop endpoint, using the same configured distance adjustment and smooth release behavior as ACC. Its cruise-safe reference is derived from the blended cruise target and the existing safe-obstacle-distance calculation. This preserves the Scarab model trajectory/cruise blend while keeping red-light, stop-sign, and user-requested stop endpoints in the MPC constraint set.
 - The blended path now also uses `carrot.v_cruise`, which contains Carrot's existing soft stop-speed cap, rather than bypassing that cap with the unmodified planner cruise argument.
 - Added focused unit tests for an active Carrot stop obstacle and for the inactive 1000 m sentinel remaining non-constraining. The test runner has not been executed; static inspection only. Replay against EV6 logs remains mandatory before C4 validation.
+
+
+## Superseding implementation update (2026-12-17)
+
+The initial audit above predates the isolated Scarab implementation and is retained as historical investigation. Its statements that the branch has no Scarab artifact/selection path and that no model code has been changed are no longer current.
+
+- The test branch now contains the Scarab ONNX artifact (69,699,274 bytes; Git blob `09ce5b4aadb7132b36237a59debfe76599100d03`), pinned to SHA-256 `586696c9557db8523c1bf47d21e6dcb6bfd7a6076eab39e550dbaa21cf80840c`, plus a pinned tinygrad runtime archive, isolated worker, adapter, cache/preparation path, and model selection/fallback code.
+- The Scarab artifact and key Cheddar adapter/model files were checked against `ajouatom/openpilot:carrot-wip` at `d572736421ec8c156ba3fda195bde73468c9679a`; the ONNX Git blob and the adapter/model file blobs match.
+- The working branch now has a dedicated `InternalDrivingModel` selector. CD210 is the safe default; Scarab is opt-in. The selector is boot-frozen and falls back to CD210 on preparation or runtime failure. This is not yet the same persistence/UI implementation as CarrotWIP's `big_model_catalog.py` and its internal-selection JSON files; parity remains to be decided.
+- The test branch includes preliminary Scarab model/radar fusion and model-led longitudinal path changes. These are source changes only and remain unvalidated.
+- The latest base-branch `rust/tools/device_build.sh` was copied into the test branch to preserve the durable build stamp and current incremental-build fixes. This is intended to reduce unnecessary rebuilds, but no C4 measurement has been run.
+- The CarrotWIP historical TICI review reports 41.26 ms mean, 49.60 ms p95, 65.74 ms max, and 22/500 policy calls over 50 ms for its matching-upstream Cheddar path. This is not C4 evidence and excludes full camera synchronization and onroad load; C4 real-time performance is an explicit acceptance blocker.
+- No GitHub Actions run exists for the current test-branch head. No tests, replay, local build, C4 build, model warmup, or parked-device runtime validation has been executed from this session.
+
+## Revised scope
+
+The user explicitly deferred AGNOS 20 on 2026-12-17. Keep the currently installed CarrotPilot AGNOS version and all AGNOS manifests/updater/partition/bootloader files unchanged. The current workstream is limited to Scarab and openpilot 1.0 driving behavior, EV6 compatibility, test coverage, and the no-unnecessary-rebuild requirement. Any AGNOS 20 work requires a separate future decision after these validations pass.
