@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Compile the pinned Scarab graph with its pinned Tinygrad runtime on CPU."""
+import hashlib
+import os
+from pathlib import Path
+import tempfile
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[2]
+MODEL = ROOT / "openpilot/selfdrive/modeld/models/scarab.onnx"
+RUNTIME_ARCHIVE = ROOT / "openpilot/selfdrive/modeld/runtimes/tinygrad-9ae5c0bd3d41b172e156ad3298b7be17d9321afe.tar.gz"
+EXPECTED_MODEL_SHA256 = "586696c9557db8523c1bf47d21e6dcb6bfd7a6076eab39e550dbaa21cf80840c"
+EXPECTED_RUNTIME_SHA256 = "4d04d8cbfc219342e92b5707b057a4644dbc5da5860843e07210b20153c1fdbb"
+CAMERAS = ((1928, 1208), (1344, 760))
+STATE_SHAPES = {
+  "state_img_q": (2, 5, 6, 128, 256),
+  "state_desire_q": (132, 1, 8),
+  "state_feat_q": (128, 1, 512),
+}
+
+
+def main():
+  model_sha = hashlib.sha256(MODEL.read_bytes()).hexdigest()
+  runtime_sha = hashlib.sha256(RUNTIME_ARCHIVE.read_bytes()).hexdigest()
+  if model_sha != EXPECTED_MODEL_SHA256:
+    raise SystemExit(f"FAIL Scarab model hash: {model_sha}")
+  if runtime_sha != EXPECTED_RUNTIME_SHA256:
+    raise SystemExit(f"FAIL Tinygrad runtime hash: {runtime_sha}")
+  if os.environ.get("DEV") not in ("CPU", "CPU:LLVM"):
+    raise SystemExit("FAIL Tinygrad CPU validation must explicitly select DEV=CPU or CPU:LLVM")
+  print(f"PASS pinned model/runtime hashes: {model_sha} / {runtime_sha}", flush=True)
+
+  # Import only after selecting the isolated pinned runtime and CPU backend.
+  from openpilot.selfdrive.modeld.cheddar_runtime import compile_bundle, load_bundle
+  from tinygrad import Tensor, Device
+
+  with tempfile.TemporaryDirectory(prefix="scarab-tinygrad-cpu-") as temp_dir:
+    artifact = Path(temp_dir) / "scarab_tinygrad.pkl"
+    compile_bundle(MODEL, artifact, CAMERAS)
+    if not artifact.is_file() or artifact.stat().st_size <= 0:
+      raise SystemExit("FAIL Tinygrad compiler did not produce an artifact")
+    print(f"PASS Tinygrad model and both NV12 warp graphs compiled: {artifact.stat().st_size} bytes", flush=True)
+
+    bundle = load_bundle(artifact)
+    if bundle.get("model_sha256") != EXPECTED_MODEL_SHA256:
+      raise SystemExit("FAIL serialized artifact model identity")
+    if bundle.get("runtime_revision") != "9ae5c0bd3d41b172e156ad3298b7be17d9321afe":
+      raise SystemExit("FAIL serialized artifact runtime identity")
+    if set(bundle.get("warps", {})) != set(CAMERAS):
+      raise SystemExit(f"FAIL serialized warp resolutions: {set(bundle.get('warps', {}))}")
+    specs, output_specs = bundle["input_specs"], bundle["output_specs"]
+    for name, shape in STATE_SHAPES.items():
+      if name not in specs or tuple(specs[name][0]) != shape:
+        raise SystemExit(f"FAIL compiled recurrent input contract: {name}")
+      next_name = f"next_{name}"
+      if next_name not in output_specs or tuple(output_specs[next_name][0]) != shape:
+        raise SystemExit(f"FAIL compiled recurrent output contract: {next_name}")
+    if tuple(output_specs["outputs"][0]) != (1, 2580):
+      raise SystemExit(f"FAIL compiled flattened output shape: {output_specs['outputs'][0]}")
+    print("PASS serialized artifact round-trip, checkpoint, state aliases and output contract", flush=True)
+
+    inputs = {
+      name: Tensor(np.zeros(shape, dtype=np.dtype(dtype)), device=device).realize()
+      for name, (shape, dtype, device) in specs.items()
+    }
+    outputs = {
+      name: Tensor(np.zeros(shape, dtype=np.dtype(dtype)), device=device).realize()
+      for name, (shape, dtype, device) in output_specs.items()
+    }
+    bundle["run"](output_buffers=outputs, **inputs)
+    flat = outputs["outputs"].numpy()
+    if flat.shape != (1, 2580) or flat.dtype != np.float32 or not np.isfinite(flat).all():
+      raise SystemExit(f"FAIL Tinygrad compiled inference output: {flat.shape} {flat.dtype}")
+    for name, shape in STATE_SHAPES.items():
+      value = outputs[f"next_{name}"].numpy()
+      if value.shape != shape or not np.isfinite(value).all():
+        raise SystemExit(f"FAIL Tinygrad recurrent output: {name} {value.shape}")
+    Device.DEFAULT.synchronize()
+    print("PASS pinned Tinygrad CPU compiled inference", flush=True)
+    print("PASS recurrent-state output shapes and finite values", flush=True)
+    print("NOTE: CPU compile/inference validates Tinygrad graph serialization and execution, not QCOM GPU kernel compatibility.", flush=True)
+
+
+if __name__ == "__main__":
+  main()
