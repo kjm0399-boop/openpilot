@@ -148,11 +148,22 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install CPU compiler and minimal dependencies
+      - name: Configure Tinygrad CPU compiler and minimal dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y clang
-          clang --version
+          gcc --version
+          cat > /tmp/tinygrad-cc <<'EOF'
+          #!/usr/bin/env bash
+          args=()
+          for arg in "$@"; do
+            case "$arg" in
+              --target=x86_64-none-unknown-elf) ;;
+              *) args+=("$arg") ;;
+            esac
+          done
+          exec gcc "${args[@]}"
+          EOF
+          chmod +x /tmp/tinygrad-cc
+          echo "CC=/tmp/tinygrad-cc" >> "$GITHUB_ENV"
           python -m pip install --disable-pip-version-check numpy
 
       - name: Compile Scarab and both camera warps, reload artifact and execute
