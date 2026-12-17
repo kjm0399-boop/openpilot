@@ -29,6 +29,19 @@ jobs:
           lfs: false
           sparse-checkout: |
             tools/ci/ev6_test_branch_validation.py
+            cereal/
+            opendbc_repo/
+            msgq_repo/
+            rednose_repo/
+            openpilot/common/params.py
+            openpilot/selfdrive/modeld/helpers.py
+            openpilot/selfdrive/modeld/internal_model.py
+            openpilot/selfdrive/modeld/cheddar_model.py
+            openpilot/system/camerad/cameras/nv12_info.py
+            openpilot/selfdrive/modeld/tests/test_cheddar_model.py
+            openpilot/selfdrive/modeld/tests/test_internal_model_cache.py
+            openpilot/selfdrive/modeld/tests/test_internal_model_selection.py
+            openpilot/selfdrive/controls/tests/test_scarab_lead_fusion.py
             openpilot/selfdrive/modeld/cheddar_worker.py
             openpilot/selfdrive/modeld/cheddar_adapter.py
             openpilot/selfdrive/modeld/cheddar_model.py
@@ -65,7 +78,12 @@ jobs:
         run: |
           python -m pytest -q \
             openpilot/selfdrive/controls/tests/test_stop_obstacle_math.py \
-            openpilot/selfdrive/modeld/tests/test_scarab_io_contract.py
+            openpilot/selfdrive/controls/tests/test_long_mpc_blended_stop.py \
+            openpilot/selfdrive/controls/tests/test_scarab_lead_fusion.py \
+            openpilot/selfdrive/modeld/tests/test_scarab_io_contract.py \
+            openpilot/selfdrive/modeld/tests/test_cheddar_model.py \
+            openpilot/selfdrive/modeld/tests/test_internal_model_cache.py \
+            openpilot/selfdrive/modeld/tests/test_internal_model_selection.py
 
       - name: Validate changed integration contracts
         run: python tools/ci/ev6_test_branch_validation.py
