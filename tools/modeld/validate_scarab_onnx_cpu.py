@@ -2,6 +2,7 @@
 """Inspect and execute the pinned Scarab ONNX graph on a CPU host."""
 import hashlib
 import os
+import tarfile
 from pathlib import Path
 
 import numpy as np
@@ -10,6 +11,8 @@ import onnxruntime as ort
 
 ROOT = Path(__file__).resolve().parents[2]
 MODEL = ROOT / "openpilot/selfdrive/modeld/models/scarab.onnx"
+RUNTIME = ROOT / "openpilot/selfdrive/modeld/runtimes/tinygrad-9ae5c0bd3d41b172e156ad3298b7be17d9321afe.tar.gz"
+EXPECTED_RUNTIME_SHA256 = "4d04d8cbfc219342e92b5707b057a4644dbc5da5860843e07210b20153c1fdbb"
 EXPECTED_SHA256 = "586696c9557db8523c1bf47d21e6dcb6bfd7a6076eab39e550dbaa21cf80840c"
 EXPECTED_INPUTS = {
   "new_img": ((2, 6, 128, 256), "tensor(uint8)"),
@@ -26,6 +29,20 @@ STATE_OUTPUTS = {
 
 
 def main():
+  runtime_digest = hashlib.sha256(RUNTIME.read_bytes()).hexdigest()
+  if runtime_digest != EXPECTED_RUNTIME_SHA256:
+    raise SystemExit(f"FAIL pinned Tinygrad runtime archive SHA-256 mismatch: {runtime_digest}")
+  with tarfile.open(RUNTIME, "r:gz") as archive:
+    members = archive.getmembers()
+    expected_root = "tinygrad-9ae5c0bd3d41b172e156ad3298b7be17d9321afe"
+    names = {member.name for member in members}
+    if not members or any(Path(member.name).is_absolute() or ".." in Path(member.name).parts
+                          or Path(member.name).parts[0] != expected_root for member in members):
+      raise SystemExit("FAIL unsafe or unexpected Tinygrad archive member path")
+    if f"{expected_root}/examples/openpilot/compile_onnx.py" not in names:
+      raise SystemExit("FAIL pinned Tinygrad archive missing Scarab ONNX compiler entrypoint")
+  print(f"PASS pinned Tinygrad runtime archive SHA-256 and safe layout: {runtime_digest}")
+
   digest = hashlib.sha256(MODEL.read_bytes()).hexdigest()
   if digest != EXPECTED_SHA256:
     raise SystemExit(f"FAIL model SHA-256 mismatch: {digest}")
