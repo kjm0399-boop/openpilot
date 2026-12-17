@@ -150,8 +150,8 @@ class LongitudinalPlanner:
     if self.internal_model_check_time >= 1.0:
       self.internal_model_check_time = 0.0
       try:
-        from openpilot.selfdrive.modeld.internal_model_selection import internal_id
-        self.scarab_active = internal_id() == 'scarab'
+        from openpilot.selfdrive.modeld.internal_model_selection import is_ready
+        self.scarab_active = is_ready()
       except Exception:
         self.scarab_active = False
 
