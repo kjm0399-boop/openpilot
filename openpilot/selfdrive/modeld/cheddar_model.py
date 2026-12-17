@@ -117,6 +117,9 @@ class CheddarModelState:
       self.process.stdin.write(b'r')
       if self._receive(self.inference_timeout) != b'1\n':
         raise RuntimeError('invalid internal inference response')
+      # Advance recurrent state but never publish a prediction for a dropped frame.
+      if prepare_only:
+        return None
       result = self.output.copy()
       validate_compiled_output(result, 2580)
     except BaseException:
