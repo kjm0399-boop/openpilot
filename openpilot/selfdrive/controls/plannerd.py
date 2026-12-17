@@ -18,6 +18,7 @@ import openpilot.cereal.messaging as messaging
 from openpilot.selfdrive.carrot.carrot_functions import CarrotPlanner
 from openpilot.selfdrive.carrot.radar import effective_radar_track_mode
 from openpilot.selfdrive.carrot.radar_motion.timing import front_radar_distance_delay_s
+from openpilot.selfdrive.modeld.internal_model_selection import internal_id as internal_model_id
 
 
 LIVE_TRACKS_FALLBACK_TIMEOUT_S = 0.10
@@ -63,6 +64,8 @@ def main():
     ignore_avg_freq=['radarState'],
   )
   carrot = CarrotPlanner()
+  scarab_active = False
+  last_model_selection_check = 0.0
   model_frame = 0
   last_longitudinal_trigger_mono_ns = 0
   diagnostics = RuntimeDiagnostics('plannerd', cloudlog.event)
@@ -71,6 +74,12 @@ def main():
     wait_start = time.monotonic()
     sm.update()
     loop_start, cpu_start = time.monotonic(), time.thread_time()
+    if loop_start - last_model_selection_check >= 1.0:
+      last_model_selection_check = loop_start
+      try:
+        scarab_active = internal_model_id() == 'scarab'
+      except Exception:
+        scarab_active = False
     timings = {'poll_ms': (loop_start - wait_start) * 1000}
 
     if sm.updated['radarState']:
@@ -89,6 +98,7 @@ def main():
     )
     use_live_tracks_trigger = (
       live_tracks_longitudinal
+      and not scarab_active
       and not sm['selfdriveState'].experimentalMode
       and getattr(carrot, 'mode', 'acc') == 'acc'
       and live_tracks_recent
@@ -135,6 +145,7 @@ def main():
         stopping=(
           CP.openpilotLongitudinalControl
           and sm['controlsState'].longControlState == car.CarControl.Actuators.LongControlState.stopping
+          and not scarab_active
           and not sm['selfdriveState'].experimentalMode
           and getattr(carrot, 'mode', 'acc') == 'acc'
           and not sm['carState'].gasPressed
