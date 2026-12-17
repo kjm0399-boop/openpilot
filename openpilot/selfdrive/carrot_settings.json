@@ -5517,7 +5517,7 @@
       "cdescr": "0：CD210，1：Scarab。Scarab 在 C4 内部 QCOM 上运行，首次选择时需要编译模型。重启后生效；若准备失败，该次启动将自动回退到 CD210。",
       "min": 0,
       "max": 1,
-      "default": 1,
+      "default": 0,
       "unit": 1,
       "control": "select",
       "options": {
