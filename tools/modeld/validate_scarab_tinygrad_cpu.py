@@ -80,9 +80,11 @@ def main():
     # Match the worker startup gate: parse real compiled-model outputs three
     # times before treating the Scarab worker as ready. This exercises the
     # complete ModelV2 parser contract, not only the flattened tensor length.
+    from openpilot.selfdrive.modeld.cheddar_adapter import validate_scarab_bundle_contract
     from openpilot.selfdrive.modeld.parse_model_outputs import Parser
+    _, _, output_slices, _, _ = validate_scarab_bundle_contract(bundle)
     parser_inputs = {name: flat[section][np.newaxis, :].copy()
-                     for name, section in bundle["output_slices"].items()}
+                     for name, section in output_slices.items()}
     for _ in range(3):
       parsed = Parser().parse_outputs({name: value.copy() for name, value in parser_inputs.items()})
       required = {"pose", "wide_from_device_euler", "road_transform", "lane_lines",
