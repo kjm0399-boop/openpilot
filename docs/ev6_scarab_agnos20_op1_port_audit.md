@@ -120,3 +120,40 @@ A direct file-level inspection of upstream v1.0 versus the Carrot working branch
 - The official v1.0 C4 AGNOS manifest and the Carrot AGNOS 19.8 manifest have different boot-critical partition hashes (including xbl and abl). They are not interchangeable. The official system partition is A/B and sparse, with its own compressed and raw hashes. Do not copy these values into the current manifest without the matching updater and exact device target.
 
 Engineering consequence: the next implementation unit must be a compatibility layer that preserves Carrot's existing model-manifest/eGPU path and adapts only the C4 on-device model route. Separately, AGNOS 20 needs a device-targeted manifest/updater branch with explicit rollback tests; the existing C4 manifest must remain untouched until image provenance and target hardware compatibility are proven.
+
+## Deep comparison: model runtime, planner ownership, Panda dependency (2026-12-17)
+
+### Model runtime / output contract
+
+The official v1.0 `modeld.py` is 490 lines in the inspected blob; the Carrot Rust branch's version is 580 lines. This is not a simple additive diff:
+
+- Upstream imports and owns tinygrad `Device` / `Buffer` / `CapturedJit` setup, model pickle loading, and the Chestnut (AMD) path.
+- Carrot owns `compile_modeld` queues, camera-pair synchronization, JetLink runtime/warp, USB eGPU discovery and PCIe retry handling, runtime diagnostics, and its own model output-to-action path.
+- Carrot also includes EV6/Carrot-specific action handling, including `vEgoStopping`, a separately smoothed desired velocity, and dynamic lateral smoothing based on model uncertainty.
+- The output parser is almost identical at the inspected revision, except Carrot permits `out_shape=None` for MDN parsing while upstream defaults to an empty tuple. This parser alone does not implement Scarab support; the runtime tensors and model contract are the larger compatibility boundary.
+
+**Decision:** preserve the Carrot modeld and JetLink runtime. Implement Scarab as a separate model backend/adapter behind a disabled-by-default selection gate, rather than replacing modeld.py or the existing model manifest logic.
+
+### Longitudinal planner / Autospeed ownership
+
+The official v1.0 `longitudinal_planner.py` is 149 lines in the inspected blob; Carrot's is 460 lines. Their responsibilities overlap but the Carrot planner has significant independent policy:
+
+- Official planner owns the upstream cruise/end-to-end/MPC arbitration, curve-speed and acceleration-boost behavior.
+- Carrot owns radar-track persistence, cut-in pre-deceleration, lead-preview timing/rate limiting, turn acceleration limiting, cruise coasting, Carrot manual-control handling, and EV6-specific planner behavior.
+- Carrot's `plannerd.py` is 192 lines versus upstream's 41 lines. Carrot combines lateral and longitudinal planning, CarrotPlanner, fast radar overlays, stopping-lead filtering, runtime diagnostics, and a custom event clock for Hyundai radar/liveTracks.
+- This is a process architecture difference, not just a few extra parameters. Replacing upstream plannerd or longitudinal_planner wholesale would discard Carrot behavior and could change the EV6's SCC/ATC interaction.
+
+**Decision:** do not transplant the upstream planner file. Extract and port only the specific v1.0 model/radar lead-fusion semantics after identifying the corresponding upstream data fields and the Carrot equivalents. Keep current Carrot ATC/SCC arbitration unchanged until offline log replay proves behavior.
+
+### Panda / safety dependency
+
+- Upstream openpilot v1.0 pins Panda as a Git submodule at commit `2ac5253ddb7f7533b7f082796cb7016ef71fdd1e`.
+- The inspected Carrot fork vendors Panda as an in-tree directory (tree `e7c7f369de2997ccb5e4cfc89ed7c233e665b777`) and has a substantially different file inventory/layout from the upstream Panda commit.
+- The official Panda tree contains newer self-test and HITL test paths (including `board/drivers/self_test.h`, `board/stm32h7/self_test.s`, and `tests/hitl/test_6_safety.py`) that do not appear at the same paths in the Carrot Panda tree.
+- Therefore, the official release's duplicated safety-decision/self-check changes cannot be treated as openpilot-only code. They require a separately reviewed Panda firmware port, exact board target/build checks, safety tests, and a version-compatible host/Panda protocol.
+
+**Decision:** do not replace the vendored Panda directory or flash a new Panda image as part of a model/planner change. First compare the precise safety implementation and host protocol, then port the safety checks independently and retain the existing EV6 Hyundai safety behavior.
+
+### Source-diff status
+
+The comparisons above are source-level inventories and code-structure findings. No runtime benchmark, model inference, unit test, replay, Panda firmware build, or AGNOS image build has been executed. The working branch remains an audit/port-preparation branch; no active driving code or AGNOS manifest was changed by this follow-up.
