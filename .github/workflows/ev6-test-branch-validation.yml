@@ -1,4 +1,5 @@
 name: EV6 test-branch host validation
+# Host-only MPC math and Scarab serialization/parser contract tests; no device build.
 
 on:
   push:
