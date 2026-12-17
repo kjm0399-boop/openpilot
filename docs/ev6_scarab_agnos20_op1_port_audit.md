@@ -107,3 +107,16 @@ Do not simply copy the upstream `agnos.json` over the custom manifest: the C4 im
 - Confirmed that official upstream does not provide a simple standalone Scarab file or a single Autospeed module to copy; this is a coordinated model-runtime/planner integration.
 - No driving code, model selection, AGNOS manifest, active branch, or existing branch has been modified in this audit update.
 - Next engineering step: trace official model artifact acquisition/loading and exact Scarab runtime contract, then compare the full modeld/planner dependency graph against the Carrot fork before implementing the isolated adapter.
+
+
+## Follow-up source comparison (2026-12-17)
+
+A direct file-level inspection of upstream v1.0 versus the Carrot working branch found an important compatibility constraint:
+
+- Upstream v1.0 `modeld/helpers.py` selects the standard tinygrad artifact `driving_tinygrad.pkl` for the C4/QCOM path and `big_driving_tinygrad.pkl` for Chestnut; the backend selection is directly QCOM/AMD.
+- The Carrot Rust branch's `modeld/helpers.py` is already substantially customized for USB eGPU: it resolves a model by SHA-256 manifest, uses `big_model.active_manifest()`, validates model files, handles USB SuperSpeed/PCIe enumeration, and chooses separate QCOM/AMD input devices. This is part of the JetLink/eGPU work and must not be replaced by upstream v1.0's simpler helper.
+- The official v1.0 `modeld/constants.py` does not declare the same input/state contract as the Carrot fork. Carrot has additional explicit temporal/context inputs and action/lateral planner widths (for example `N_FRAMES`, `MODEL_CONTEXT_FREQ`, `FEATURE_LEN`, `ACTION_WIDTH`, and `LAT_PLANNER_SOLUTION_WIDTH`). This confirms that a version-number bump or model catalog entry alone cannot make Scarab compatible.
+- The official updater imports `openpilot.common.hardware.comma.agnos` and installs from `openpilot/system/hardware/comma/agnos.json`. The official manifest is not the same path as the Carrot branch's active `openpilot/system/hardware/tici/agnos.json`.
+- The official v1.0 C4 AGNOS manifest and the Carrot AGNOS 19.8 manifest have different boot-critical partition hashes (including xbl and abl). They are not interchangeable. The official system partition is A/B and sparse, with its own compressed and raw hashes. Do not copy these values into the current manifest without the matching updater and exact device target.
+
+Engineering consequence: the next implementation unit must be a compatibility layer that preserves Carrot's existing model-manifest/eGPU path and adapts only the C4 on-device model route. Separately, AGNOS 20 needs a device-targeted manifest/updater branch with explicit rollback tests; the existing C4 manifest must remain untouched until image provenance and target hardware compatibility are proven.
