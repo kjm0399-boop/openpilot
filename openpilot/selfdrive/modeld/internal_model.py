@@ -59,7 +59,6 @@ def prepare():
     runtime.ensure_runtime(ARTIFACT.parent / '.cheddar-runtime')
     marker = ARTIFACT.with_suffix('.stamp')
     if ARTIFACT.is_file() and marker.is_file() and marker.read_text() == identity:
-      selection.mark_ready()
       return
     env = os.environ | {'DEV': device, 'OPENBLAS_NUM_THREADS': '1', 'OMP_NUM_THREADS': '1'}
     if device == 'QCOM':
@@ -72,7 +71,6 @@ def prepare():
                      env=env, check=True, timeout=600)
       output.replace(ARTIFACT)
       marker.write_text(identity)
-    selection.mark_ready()
   except Exception:
     traceback.print_exc()
     selection.internal_failed()
@@ -82,7 +80,11 @@ def load(width, height, default):
   if selection.internal_id() == 'scarab':
     try:
       from openpilot.selfdrive.modeld.cheddar_model import CheddarModelState
-      return CheddarModelState(width, height, ARTIFACT)
+      model = CheddarModelState(width, height, ARTIFACT)
+      # Enable Scarab-specific planner behavior only after its worker has
+      # started, validated the checkpoint/output contract, and warmed up.
+      selection.mark_ready()
+      return model
     except Exception:
       traceback.print_exc()
       selection.internal_failed()
