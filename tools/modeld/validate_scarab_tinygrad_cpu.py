@@ -83,7 +83,7 @@ def main():
     from openpilot.selfdrive.modeld.cheddar_adapter import validate_scarab_bundle_contract
     from openpilot.selfdrive.modeld.parse_model_outputs import Parser
     _, _, output_slices, _, _ = validate_scarab_bundle_contract(bundle)
-    parser_inputs = {name: flat[section][np.newaxis, :].copy()
+    parser_inputs = {name: flat[:, section].copy()
                      for name, section in output_slices.items()}
     for _ in range(3):
       parsed = Parser().parse_outputs({name: value.copy() for name, value in parser_inputs.items()})
