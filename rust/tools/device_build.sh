@@ -315,9 +315,9 @@ native_inputs_changed() {
   changed=$(git diff --name-only "$base" "$head") || return 0
   while IFS= read -r path; do
     case "$path" in
-      rust/Cargo.toml|rust/Cargo.lock|rust/ci/runtime/build-args.json|rust/crates/*|rust/vendor/*|rust/tools/device_rustc.sh|rust/tools/device_cxx.sh|rust/tools/generate_manager_cars.py|rust/tools/build*.py|panda/*|opendbc_repo/*|msgq_repo/*|rednose_repo/*|tinygrad_repo/*|cereal/*|SConstruct|site_scons/*|launch_env.sh)
+      rust/Cargo.toml|rust/Cargo.lock|rust/ci/runtime/*|*/Cargo.toml|*/Cargo.lock|rust/crates/*|rust/vendor/*|rust/tools/device_rustc.sh|rust/tools/device_cxx.sh|rust/tools/generate_manager_cars.py|rust/tools/build*.py|panda/*|opendbc_repo/*|msgq_repo/*|rednose_repo/*|tinygrad_repo/*|cereal/*|SConstruct|site_scons/*|launch_env.sh)
         return 0 ;;
-      *.c|*.cc|*.cpp|*.h|*.hh|*.hpp|*.rs|*.capnp|*.proto|*.pyx|*.pxd|*.pxi|*/build.rs|*/SConscript|*/CMakeLists.txt)
+      *.c|*.cc|*.cpp|*.h|*.hh|*.hpp|*.rs|*.capnp|*.proto|*.pyx|*.pxd|*.pxi|*.S|*.s|*.asm|*.inc|*.ld|*.lds|*.cmake|*.mk|Makefile|makefile|*/Makefile|*/makefile|CMakeLists.txt|*/build.rs|*/SConscript|*/CMakeLists.txt|Kbuild|*/Kbuild|Kconfig|*/Kconfig|setup.py|*/setup.py|pyproject.toml|*/pyproject.toml)
         return 0 ;;
     esac
   done <<< "$changed"
@@ -327,7 +327,7 @@ native_inputs_changed() {
 if [[ -n $built_head ]] && ! native_inputs_changed "$built_head"; then
   all_binaries_present=1
   for binary in "${binaries[@]}"; do
-    [[ -x "rust/bin/$binary" ]] || all_binaries_present=0
+    [[ -f "rust/bin/$binary" && -x "rust/bin/$binary" && -s "rust/bin/$binary" ]] || all_binaries_present=0
   done
   if [[ $all_binaries_present == 1 ]]; then
     printf '%s\n' "$head" > "$stamp"
@@ -381,6 +381,8 @@ done
 status 'Installing'
 output=$store/target/aarch64-unknown-linux-gnu/release
 for binary in "${binaries[@]}"; do
+  [[ -f "$output/$binary" && -x "$output/$binary" && -s "$output/$binary" ]] ||
+    fail "Built binary is missing, non-executable, or empty: $binary"
   cp "$output/$binary" "rust/bin/.$binary.tmp" && mv "rust/bin/.$binary.tmp" "rust/bin/$binary" ||
     fail "Could not install $binary"
 done
