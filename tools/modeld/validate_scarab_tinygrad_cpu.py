@@ -76,7 +76,7 @@ def main():
       value = outputs[f"next_{name}"].numpy()
       if value.shape != shape or not np.isfinite(value).all():
         raise SystemExit(f"FAIL Tinygrad recurrent output: {name} {value.shape}")
-    Device.DEFAULT.synchronize()
+    Device[Device.DEFAULT].synchronize()
     print("PASS pinned Tinygrad CPU compiled inference", flush=True)
     print("PASS recurrent-state output shapes and finite values", flush=True)
     print("NOTE: CPU compile/inference validates Tinygrad graph serialization and execution, not QCOM GPU kernel compatibility.", flush=True)
