@@ -1,6 +1,6 @@
 import pytest
 
-from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import (
+from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.stop_obstacle_math import (
   get_blended_traffic_stop_obstacle_distance,
 )
 
