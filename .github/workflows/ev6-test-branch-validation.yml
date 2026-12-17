@@ -1,0 +1,33 @@
+name: EV6 test-branch host validation
+
+on:
+  push:
+    branches:
+      - work/ev6-scarab-agnos20-op1
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ev6-test-branch-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static-host-validation:
+    name: Scarab and build-cache source checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout isolated test branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate changed integration contracts
+        run: python tools/ci/ev6_test_branch_validation.py
