@@ -382,7 +382,8 @@ class LongitudinalMpc:
       v_lead = lead.vLead
       a_lead = lead.aLeadK
       a_lead_tau = lead.aLeadTau
-      model_prob = lead.modelProb
+      # DPathRadar can publish a vision-only primary; only fuse when a physical radar track is present.
+      model_prob = lead.modelProb if lead.radar else 0.0
     else:
       # Fake a fast lead car, so mpc can keep running in the same mode
       x_lead = 50.0
