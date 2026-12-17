@@ -33,11 +33,11 @@ def main():
 
   # Import only after selecting the isolated pinned runtime and CPU backend.
   from openpilot.selfdrive.modeld.cheddar_runtime import compile_bundle, load_bundle
-  from tinygrad import Tensor, Device
 
   with tempfile.TemporaryDirectory(prefix="scarab-tinygrad-cpu-") as temp_dir:
     artifact = Path(temp_dir) / "scarab_tinygrad.pkl"
     compile_bundle(MODEL, artifact, CAMERAS)
+    from tinygrad import Tensor, Device
     if not artifact.is_file() or artifact.stat().st_size <= 0:
       raise SystemExit("FAIL Tinygrad compiler did not produce an artifact")
     print(f"PASS Tinygrad model and both NV12 warp graphs compiled: {artifact.stat().st_size} bytes", flush=True)
