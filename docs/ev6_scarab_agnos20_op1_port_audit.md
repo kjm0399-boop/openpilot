@@ -270,3 +270,11 @@ The user explicitly deferred AGNOS 20 on 2026-12-17. Keep the currently installe
 
 - Compared the Scarab action path against commaai/openpilot v1.0. The current Carrot implementation was deriving shouldStop from the predicted plan velocity even when Scarab supplied an action tensor. Scarab now uses the official v1.0 rule (ego speed below 0.3 m/s and raw model action acceleration below 0.1 m/s²); CD210 keeps its existing Carrot plan-based stop semantics. If the Scarab worker fails and modeld falls back to CD210, the v1.0-only stop rule is disabled for that ignition.
 - Source comparison also reconfirmed that the branch's curve-speed and acceleration-personality shaping match the v1.0 formulas, with the Carrot-specific moreRelaxed personality retained as a zero-boost extension. This does not establish equivalent end-to-end behavior until replay testing.
+
+
+## Offline build-cache source review (2026-12-17)
+
+- Re-fetched rust/tools/device_build.sh from both bin9208/carrot-rust-dev and the working branch: identical blob SHA f82b319d86bf23c3f9c85ccedad8495fba04d517. The active base branch's current build-cache logic is therefore present unchanged in the test branch.
+- Normal startup exits before Cargo when the durable /data/openpilot-build/device-built stamp matches HEAD and the launcher binary exists. After a source-only update, the native-input classifier skips Cargo when all installed binaries exist; plain .py, JSON settings, and docs are not classified as native inputs. C/C++/Rust/Cap'n Proto/Cython and build-script inputs do trigger the native build path.
+- Cargo's target directory and SDK are persistent under /data/openpilot-build; CARGO_INCREMENTAL=0 disables incremental state files but does not discard Cargo's fingerprinted compiled outputs. The post-build sweep keeps outputs reported by Cargo's last successful JSON artifact stream and removes obsolete units; it does not run cargo clean.
+- The device update helper stages the Git branch change only; device_build.sh performs the required native build on next startup. No full rebuild is implied by a pure Python Scarab/planner edit. Actual C4 timestamps are still required to prove this path is behaving correctly on the device.
