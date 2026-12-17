@@ -456,10 +456,12 @@ class LongitudinalMpc:
     jerk_factor = carrot.jerk_factor
 
     model_leads = model_v2.leadsV3 if model_v2 is not None else ()
+    # DPathRadar's leadOne is explicitly matched to model lead zero.
+    # Its leadTwo is a separately selected cut-in/physical track, not model
+    # lead one, so keep that trajectory radar-only until it has its own match.
     model_lead_0 = model_leads[0] if len(model_leads) > 0 else None
-    model_lead_1 = model_leads[1] if len(model_leads) > 1 else None
     lead_xv_0, lead_v_0 = self.process_lead(radarstate.leadOne, model_lead_0)
-    lead_xv_1, lead_v_1 = self.process_lead(radarstate.leadTwo, model_lead_1)
+    lead_xv_1, lead_v_1 = self.process_lead(radarstate.leadTwo, None)
 
     mode = self.mode
     comfort_brake = carrot.comfort_brake
