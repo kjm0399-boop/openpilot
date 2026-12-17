@@ -35,12 +35,13 @@ def compile_identity(device):
   identity.update('\0'.join((COMPILE_CONTRACT_VERSION, device, runtime.REVISION,
                               runtime.ARCHIVE_SHA256, runtime.MODEL_SHA256,
                               *(f'{width}x{height}' for width, height in CAMERA_RESOLUTIONS))).encode())
-  # These files directly define ONNX compilation, persistent-bundle encoding,
-  # camera warp compilation, and the C4 NV12 frame layout.
-  for source in (Path(runtime.__file__), ROOT / 'precompiled_artifact.py',
-                 ROOT.parents[1] / 'system/camerad/cameras/nv12_info.py'):
-    identity.update(source.name.encode())
-    identity.update(source.read_bytes())
+  # The compiler/runtime revision and serialization contract are explicitly
+  # pinned above. Bump COMPILE_CONTRACT_VERSION when compile_bundle(),
+  # persistent-bundle serialization, or warp compilation semantics change.
+  # Only the camera's concrete NV12 layout is source-hashed here; routine
+  # inference-worker/adapter edits must not invalidate a costly compiled model.
+  nv12_source = ROOT.parents[1] / 'system/camerad/cameras/nv12_info.py'
+  identity.update(nv12_source.read_bytes())
   return identity.hexdigest()
 
 
