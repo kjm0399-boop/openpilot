@@ -10,6 +10,8 @@ from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import LongitudinalMpc, N
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import T_IDXS as T_IDXS_MPC
+from openpilot.selfdrive.controls.lib.accel_boost import AccelBoost
+from openpilot.selfdrive.controls.lib.curve_speed import CurveSpeed
 from openpilot.selfdrive.controls.lib.drive_helpers import CONTROL_N, get_accel_from_plan, is_volkswagen_meb
 from openpilot.selfdrive.controls.lib.cutin_predecel import (
   apply_cutin_predecel_accel_limit,
@@ -50,6 +52,8 @@ class LongitudinalPlanner:
   def __init__(self, CP, init_v=0.0, init_a=0.0, dt=DT_MDL):
     self.CP = CP
     self.mpc = LongitudinalMpc(dt=dt)
+    self.accel_boost = AccelBoost(dt)
+    self.curve_speed = CurveSpeed(dt)
     self.fcw = False
     # VW MEB(ID.4/ID.5)에서만 True. 가속 오버라이드 중 출발 FCW 오탐을 끄기 위한 게이트.
     self.is_vw_meb = is_volkswagen_meb(CP)
@@ -194,6 +198,9 @@ class LongitudinalPlanner:
 
     if reset_state:
       self.v_desired_filter.x = v_ego
+      if self.scarab_active:
+        self.accel_boost.reset()
+        self.curve_speed.reset()
       # Clip aEgo to cruise limits to prevent large accelerations when becoming active
       self.a_desired = np.clip(sm['carState'].aEgo, accel_limits[0], accel_limits[1])
 
@@ -362,6 +369,12 @@ class LongitudinalPlanner:
     ) if preview_enabled else output_a_target_base
     output_a_target_e2e = sm['modelV2'].action.desiredAcceleration
     output_should_stop_e2e = sm['modelV2'].action.shouldStop
+    if self.scarab_active:
+      # The older branch has no vehicleParameters.roll publisher; use the
+      # model's yaw-rate/lateral-acceleration estimate without roll correction.
+      curve_offset = self.curve_speed.update(sm['modelV2'], 0.0)
+      output_a_target_e2e += curve_offset
+      output_a_target_e2e = self.accel_boost.update(sm, output_a_target_e2e, curve_offset)
     output_v_target_now_e2e = sm['modelV2'].action.desiredVelocity
 
     if self.mpc.mode == 'acc':
