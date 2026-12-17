@@ -52,7 +52,8 @@ def prepare():
     # was not allowed to block modeld. An explicit offroad invocation can retry.
     if selection.Params().get_bool('IsOnroad'):
       return
-    selection.retry_deferred()
+    if selection.retry_deferred() != 'scarab':
+      return
   elif selection.freeze() != 'scarab':
     return
   if selection.status().get('failed'):
