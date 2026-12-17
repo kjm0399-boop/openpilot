@@ -1,9 +1,12 @@
 import hashlib
+import sys
+from types import ModuleType
 
 import pytest
 
 from openpilot.selfdrive.modeld import cheddar_runtime as runtime
 from openpilot.selfdrive.modeld import internal_model as internal
+from openpilot.selfdrive.modeld import internal_model_selection as selection
 
 
 def setup_identity_tree(tmp_path, monkeypatch):
@@ -57,3 +60,26 @@ def test_replaced_onnx_is_rejected_before_cache_reuse(tmp_path, monkeypatch):
   model.write_bytes(b"unapproved replacement model")
   with pytest.raises(ValueError, match="unexpected Scarab ONNX SHA-256"):
     internal.compile_identity("QCOM")
+
+
+
+def test_worker_startup_failure_keeps_compiled_cache(tmp_path, monkeypatch):
+  artifact = tmp_path / "scarab_tinygrad.pkl"
+  marker = artifact.with_suffix(".stamp")
+  marker.write_text("valid-compile-identity")
+  monkeypatch.setattr(internal, "ARTIFACT", artifact)
+  monkeypatch.setattr(selection, "internal_id", lambda: "scarab")
+  monkeypatch.setattr(selection, "internal_failed", lambda: None)
+
+  module = ModuleType("openpilot.selfdrive.modeld.cheddar_model")
+
+  class BrokenWorker:
+    def __init__(self, *args):
+      raise RuntimeError("temporary worker startup failure")
+
+  module.CheddarModelState = BrokenWorker
+  monkeypatch.setitem(sys.modules, module.__name__, module)
+
+  fallback = object()
+  assert internal.load(1928, 1208, lambda width, height, usbgpu: fallback) is fallback
+  assert marker.read_text() == "valid-compile-identity"
