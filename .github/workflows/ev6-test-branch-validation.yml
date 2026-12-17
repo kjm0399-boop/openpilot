@@ -34,6 +34,7 @@ jobs:
             msgq_repo/
             rednose_repo/
             openpilot/common/params.py
+            openpilot/common/file_chunker.py
             openpilot/selfdrive/modeld/helpers.py
             openpilot/selfdrive/modeld/internal_model.py
             openpilot/selfdrive/modeld/cheddar_model.py
@@ -70,7 +71,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install host test dependencies
-        run: python -m pip install --disable-pip-version-check numpy pytest
+        run: python -m pip install --disable-pip-version-check numpy pytest pycapnp
 
       - name: Run MPC and Scarab contract unit tests
         env:
