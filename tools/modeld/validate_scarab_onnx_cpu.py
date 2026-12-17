@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Inspect and execute the pinned Scarab ONNX graph on a CPU host."""
+import hashlib
+import os
+from pathlib import Path
+
+import numpy as np
+import onnx
+import onnxruntime as ort
+
+ROOT = Path(__file__).resolve().parents[2]
+MODEL = ROOT / "openpilot/selfdrive/modeld/models/scarab.onnx"
+EXPECTED_SHA256 = "586696c9557db8523c1bf47d21e6dcb6bfd7a6076eab39e550dbaa21cf80840c"
+EXPECTED_INPUTS = {
+  "new_img": ((2, 6, 128, 256), "tensor(uint8)"),
+  "state_img_q": ((2, 5, 6, 128, 256), "tensor(uint8)"),
+  "state_desire_q": ((132, 1, 8), "tensor(float)"),
+  "state_feat_q": ((128, 1, 512), "tensor(float)"),
+}
+STATE_OUTPUTS = {
+  "next_state_img_q": (2, 5, 6, 128, 256),
+  "next_state_desire_q": (132, 1, 8),
+  "next_state_feat_q": (128, 1, 512),
+}
+
+
+def main():
+  digest = hashlib.sha256(MODEL.read_bytes()).hexdigest()
+  if digest != EXPECTED_SHA256:
+    raise SystemExit(f"FAIL model SHA-256 mismatch: {digest}")
+  print(f"PASS pinned Scarab model SHA-256: {digest}")
+
+  graph = onnx.load(str(MODEL), load_external_data=True)
+  onnx.checker.check_model(graph)
+  print("PASS ONNX graph checker")
+
+  session = ort.InferenceSession(str(MODEL), providers=["CPUExecutionProvider"])
+  inputs = {item.name: item for item in session.get_inputs()}
+  outputs = {item.name: item for item in session.get_outputs()}
+
+  missing_inputs = set(EXPECTED_INPUTS) - set(inputs)
+  missing_outputs = {"outputs", *STATE_OUTPUTS} - set(outputs)
+  if missing_inputs or missing_outputs:
+    raise SystemExit(f"FAIL ONNX names missing: inputs={sorted(missing_inputs)}, outputs={sorted(missing_outputs)}")
+
+  feed = {}
+  for name, (expected_shape, expected_type) in EXPECTED_INPUTS.items():
+    item = inputs[name]
+    if item.type != expected_type or tuple(item.shape) != expected_shape:
+      raise SystemExit(f"FAIL input {name}: got {item.type} {item.shape}, expected {expected_type} {expected_shape}")
+    dtype = np.uint8 if expected_type == "tensor(uint8)" else np.float32
+    feed[name] = np.zeros(expected_shape, dtype=dtype)
+
+  # Auxiliary scalar/control inputs must be present and are populated from the
+  # graph's own concrete shape/type metadata, not guessed from a model version.
+  for name, item in inputs.items():
+    if name in feed:
+      continue
+    if any(not isinstance(dim, int) or dim <= 0 for dim in item.shape):
+      raise SystemExit(f"FAIL unsupported dynamic auxiliary input: {name} {item.shape}")
+    if item.type == "tensor(float)":
+      dtype = np.float32
+    elif item.type == "tensor(uint8)":
+      dtype = np.uint8
+    elif item.type == "tensor(int64)":
+      dtype = np.int64
+    else:
+      raise SystemExit(f"FAIL unsupported auxiliary input type: {name} {item.type}")
+    feed[name] = np.zeros(tuple(item.shape), dtype=dtype)
+
+  names = list(outputs)
+  result = session.run(names, feed)
+  values = dict(zip(names, result, strict=True))
+  flat = values["outputs"]
+  if flat.size != 2580 or flat.dtype != np.float32:
+    raise SystemExit(f"FAIL flattened output: shape={flat.shape}, dtype={flat.dtype}, count={flat.size}")
+  if not np.isfinite(flat).all():
+    raise SystemExit("FAIL flattened output contains NaN/Inf")
+  for name, shape in STATE_OUTPUTS.items():
+    value = values[name]
+    if tuple(value.shape) != shape or value.dtype != np.float32 and name != "next_state_img_q":
+      raise SystemExit(f"FAIL recurrent output {name}: shape={value.shape}, dtype={value.dtype}")
+    if not np.isfinite(value).all() and value.dtype != np.uint8:
+      raise SystemExit(f"FAIL recurrent output {name} contains NaN/Inf")
+  print("PASS Scarab ONNX Runtime CPU inference")
+  print(f"PASS flattened output: {flat.shape}, {flat.dtype}, {flat.size} values")
+  print("PASS recurrent state output shapes and finite values")
+  print("NOTE: CPU ONNX validation does not prove Tinygrad/QCOM or C4 GPU compatibility.")
+
+
+if __name__ == "__main__":
+  main()
