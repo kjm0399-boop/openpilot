@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from openpilot.selfdrive.modeld.output_validation import validate_compiled_output
+from openpilot.selfdrive.modeld import cheddar_adapter
 from openpilot.selfdrive.modeld.parse_model_outputs import Parser
 
 
@@ -51,3 +52,57 @@ def test_compiled_output_rejects_wrong_flattened_count():
 def test_compiled_output_accepts_exact_finite_contract():
   result = np.zeros(2580, dtype=np.float32)
   validate_compiled_output(result, 2580)
+
+
+
+def valid_bundle_contract(monkeypatch):
+  from openpilot.selfdrive.modeld.cheddar_runtime import CHECKPOINT, MODEL_SHA256, REVISION
+  states = {
+    "state_img_q": ((2, 5, 6, 128, 256), "uint8"),
+    "state_desire_q": ((132, 1, 8), "float32"),
+    "state_feat_q": ((128, 1, 512), "float32"),
+  }
+  specs = {"new_img": ((2, 6, 128, 256), "uint8", "CPU")}
+  specs.update({name: (shape, dtype, "CPU") for name, (shape, dtype) in states.items()})
+  pairs = {name: "next_" + name for name in states}
+  slices = {name: slice(index, index + 1) for index, name in enumerate(
+    ("pose", "wide_from_device_euler", "road_transform", "lane_lines", "road_edges",
+     "lane_lines_prob", "desire_pred", "meta", "lead_prob", "lead", "plan", "desire_state"))}
+  monkeypatch.setattr(cheddar_adapter, "model_metadata",
+                      lambda bundle, device: (CHECKPOINT, slices, pairs, 2580))
+  return {"model_sha256": MODEL_SHA256, "runtime_revision": REVISION, "input_specs": specs}
+
+
+def test_scarab_bundle_contract_accepts_pinned_recurrent_and_parser_contract(monkeypatch):
+  bundle = valid_bundle_contract(monkeypatch)
+  device, checkpoint, slices, pairs, count = cheddar_adapter.validate_scarab_bundle_contract(bundle)
+  assert device == "CPU"
+  assert count == 2580
+  assert len(slices) == 12
+  assert set(pairs) == {"state_img_q", "state_desire_q", "state_feat_q"}
+
+
+def test_scarab_bundle_contract_rejects_wrong_model_identity(monkeypatch):
+  bundle = valid_bundle_contract(monkeypatch)
+  bundle["model_sha256"] = "0" * 64
+  with pytest.raises(ValueError, match="identity"):
+    cheddar_adapter.validate_scarab_bundle_contract(bundle)
+
+
+def test_scarab_bundle_contract_rejects_wrong_recurrent_state_shape(monkeypatch):
+  bundle = valid_bundle_contract(monkeypatch)
+  bundle["input_specs"]["state_img_q"] = ((1, 5, 6, 128, 256), "uint8", "CPU")
+  with pytest.raises(ValueError, match="recurrent contract"):
+    cheddar_adapter.validate_scarab_bundle_contract(bundle)
+
+
+def test_scarab_bundle_contract_rejects_missing_parser_output(monkeypatch):
+  bundle = valid_bundle_contract(monkeypatch)
+  original = cheddar_adapter.model_metadata
+  def missing_output(bundle, device):
+    checkpoint, slices, pairs, count = original(bundle, device)
+    slices.pop("plan")
+    return checkpoint, slices, pairs, count
+  monkeypatch.setattr(cheddar_adapter, "model_metadata", missing_output)
+  with pytest.raises(ValueError, match="parser output names"):
+    cheddar_adapter.validate_scarab_bundle_contract(bundle)
