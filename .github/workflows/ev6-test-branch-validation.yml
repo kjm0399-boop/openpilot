@@ -148,19 +148,21 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Configure Tinygrad CPU compiler and minimal dependencies
+      - name: Configure Tinygrad Clang CPU compiler and minimal dependencies
         run: |
-          gcc --version
+          sudo apt-get update
+          sudo apt-get install -y clang
+          clang --version
           cat > /tmp/tinygrad-cc <<'EOF'
           #!/usr/bin/env bash
           args=()
           for arg in "$@"; do
             case "$arg" in
-              --target=x86_64-none-unknown-elf) ;;
+              -O2) args+=("-O0") ;;
               *) args+=("$arg") ;;
             esac
           done
-          exec gcc "${args[@]}"
+          exec clang "${args[@]}"
           EOF
           chmod +x /tmp/tinygrad-cc
           echo "CC=/tmp/tinygrad-cc" >> "$GITHUB_ENV"
