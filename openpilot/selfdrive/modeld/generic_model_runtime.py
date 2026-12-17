@@ -22,10 +22,14 @@ def use_compiled_copies(manifest):
 
 
 def compile_copy(tensor):
-  # Same construction as upstream #39187. Imports use the worker's pinned runtime.
+  # Match the transfer-capture API of the pinned Scarab tinygrad runtime.
   from tinygrad.engine.jit import CapturedJit
-  from tinygrad.engine.realize import compile_linear
-  jit = CapturedJit(tensor, compile_linear(tensor.schedule_linear()), [], [])
+  if hasattr(type(tensor), 'export') and hasattr(type(tensor), 'compile'):
+    fn, externs = type(tensor).export(tensor)
+    jit = CapturedJit(tensor, type(tensor).compile(fn), externs, [], [], {})
+  else:
+    from tinygrad.engine.realize import compile_linear
+    jit = CapturedJit(tensor, compile_linear(tensor.schedule_linear()), [], [])
   return lambda: jit([], {})
 
 

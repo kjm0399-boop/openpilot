@@ -326,7 +326,11 @@ def main(demo=False):
 
   # Keep the internal-GPU model ready so a USB disconnect or runtime error does
   # not take modeld down while driving.
-  small_model = ModelState(vipc_client_main.width, vipc_client_main.height, False) if model is None or USBGPU else None
+  small_model = None
+  if model is None or USBGPU:
+    from openpilot.selfdrive.modeld.internal_model import load as load_internal, prepare as prepare_internal
+    prepare_internal()
+    small_model = load_internal(vipc_client_main.width, vipc_client_main.height, ModelState)
   if model is None:
     model = small_model
   # Loading is not complete until the first model result is published. The

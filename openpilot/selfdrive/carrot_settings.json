@@ -738,7 +738,8 @@
           "en": "Software",
           "zh": "软件",
           "params": [
-            "SoftwareMenu"
+            "SoftwareMenu",
+            "InternalDrivingModel"
           ]
         }
       ]
@@ -3416,9 +3417,24 @@
       "unit": 1,
       "control": "select",
       "options": {
-        "ko": ["콤마 CPU", "콤마 GPU (시험)", "GPU + CPU 비교 (진단)", "Jetlink 앱"],
-        "en": ["comma CPU", "comma GPU (test)", "GPU + CPU comparison (diagnostic)", "Jetlink App"],
-        "zh": ["comma CPU", "comma GPU（测试）", "GPU + CPU 对比（诊断）", "Jetlink 应用"]
+        "ko": [
+          "콤마 CPU",
+          "콤마 GPU (시험)",
+          "GPU + CPU 비교 (진단)",
+          "Jetlink 앱"
+        ],
+        "en": [
+          "comma CPU",
+          "comma GPU (test)",
+          "GPU + CPU comparison (diagnostic)",
+          "Jetlink App"
+        ],
+        "zh": [
+          "comma CPU",
+          "comma GPU（测试）",
+          "GPU + CPU 对比（诊断）",
+          "Jetlink 应用"
+        ]
       },
       "risk": "medium"
     },
@@ -4908,7 +4924,9 @@
       "default": -1,
       "unit": 1,
       "display_unit": "speedKph",
-      "unit_sentinels": [-1]
+      "unit_sentinels": [
+        -1
+      ]
     },
     {
       "group": "감속제어",
@@ -5485,6 +5503,38 @@
           "Speed automatic"
         ]
       }
+    },
+    {
+      "group": "시스템",
+      "name": "InternalDrivingModel",
+      "title": "내부 주행 모델",
+      "descr": "0: CD210, 1: Scarab. Scarab은 C4 내부 QCOM에서 실행하며 최초 선택 시 모델 컴파일이 필요합니다. 적용은 재부팅 후이며, 준비에 실패하면 해당 부팅에는 CD210으로 자동 복귀합니다.",
+      "egroup": "SYSTEM",
+      "etitle": "Internal Driving Model",
+      "edescr": "0: CD210, 1: Scarab. Scarab runs on the C4 internal QCOM device and requires a one-time model compile on first use. Changes apply after reboot; if preparation fails, CD210 is used for that boot.",
+      "cgroup": "系统",
+      "ctitle": "内部驾驶模型",
+      "cdescr": "0：CD210，1：Scarab。Scarab 在 C4 内部 QCOM 上运行，首次选择时需要编译模型。重启后生效；若准备失败，该次启动将自动回退到 CD210。",
+      "min": 0,
+      "max": 1,
+      "default": 1,
+      "unit": 1,
+      "control": "select",
+      "options": {
+        "ko": [
+          "CD210",
+          "Scarab"
+        ],
+        "en": [
+          "CD210",
+          "Scarab"
+        ],
+        "zh": [
+          "CD210",
+          "Scarab"
+        ]
+      },
+      "risk": "high"
     }
   ]
 }
