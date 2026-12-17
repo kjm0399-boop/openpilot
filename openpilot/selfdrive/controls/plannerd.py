@@ -74,7 +74,7 @@ def main():
     wait_start = time.monotonic()
     sm.update()
     loop_start, cpu_start = time.monotonic(), time.thread_time()
-    if loop_start - last_model_selection_check >= 1.0:
+    if loop_start - last_model_selection_check >= 0.1:
       last_model_selection_check = loop_start
       try:
         scarab_active = internal_model_ready()
