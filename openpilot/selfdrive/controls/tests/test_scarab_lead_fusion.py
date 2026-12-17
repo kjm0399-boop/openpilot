@@ -2,7 +2,10 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import LongitudinalMpc
+from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import (
+  LongitudinalMpc,
+  get_blended_traffic_stop_obstacle_distance,
+)
 
 
 def make_mpc():
@@ -48,3 +51,32 @@ def test_vision_only_primary_does_not_use_radar_fusion():
   radar_only, _ = mpc.process_lead(vision_only, None)
 
   np.testing.assert_allclose(fused, radar_only)
+
+
+
+def test_scarab_blended_mpc_keeps_carrot_signal_stop_obstacle():
+  obstacle = get_blended_traffic_stop_obstacle_distance(
+    stop_distance=35.0,
+    cruise_position=0.0,
+    v_cruise=25.0,
+    t_follow=1.5,
+    comfort_brake=2.4,
+    standstill_distance=6.0,
+    distance_adjust=2.5,
+  )
+  # A confirmed stop point must constrain the model trajectory before the
+  # cruise-safe obstacle; it must not be replaced with the 1000 m sentinel.
+  assert 35.0 < obstacle < 200.0
+
+
+def test_scarab_blended_mpc_leaves_inactive_carrot_stop_unconstraining():
+  obstacle = get_blended_traffic_stop_obstacle_distance(
+    stop_distance=1000.0,
+    cruise_position=0.0,
+    v_cruise=25.0,
+    t_follow=1.5,
+    comfort_brake=2.4,
+    standstill_distance=6.0,
+    distance_adjust=2.5,
+  )
+  assert obstacle > 1000.0
