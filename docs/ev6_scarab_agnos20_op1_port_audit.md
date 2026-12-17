@@ -183,3 +183,16 @@ The first source-code change should not be a model catalog edit. It should be a 
 4. includes parser/unit tests using synthetic tensor metadata and invalid-artifact cases.
 
 No model weights or trusted official Scarab artifact metadata were found in the public source tree inspected for this audit, so no Scarab runtime or catalog entry was added.
+
+
+## User scope decision and subsequent source integration (2026-12-17)
+
+The user explicitly deferred AGNOS 20. This supersedes the earlier recommendation to prepare an AGNOS 20 milestone: keep the existing CarrotPilot AGNOS version and manifests unchanged; do not modify OS images, manifests, updater, partition layout, bootloader, or flashing behavior in this workstream. Revisit only after Scarab and EV6 driving behavior are validated, and only as a separately approved project.
+
+The user also pointed out that Scarab is already selectable in the CarrotWIP branch. Follow-up inspection confirms that CarrotWIP carries the Scarab implementation under the historical internal module name `Cheddar` (including `cheddar_model.py`, `cheddar_runtime.py`, `cheddar_adapter.py`, and `cheddar_worker.py`). The test branch uses the same naming and pins the Scarab ONNX digest/checkpoint/runtime revision. The name `Cheddar` is an internal code/module label here, not evidence of a different model. The actual model bytes have not been independently rehashed in this session, and the model has not been compiled on a C4.
+
+The test branch now contains the Scarab ONNX artifact, pinned tinygrad archive, isolated QCOM-capable worker/runtime, boot-frozen model selection with CD210 fallback, and source-level connections for model/radar lead fusion and model-led longitudinal planning. These are source integrations only. No build, unit test, replay, parked C4 execution, or road test has been run. Do not describe the branch as ready for driving.
+
+A build-cache correction was added after review: each boot verifies the ONNX SHA-256 against the pinned model digest, while routine edits to the inference worker, adapter, generic runtime wrapper, or model-selection code no longer invalidate the compiled Scarab artifact. The cache identity is pinned to the model digest, tinygrad revision/archive checksum, backend, camera resolutions, explicit compile-contract version, and C4 NV12 layout. The contract version must be bumped if the serialized compiled graph, compiler invocation, or warp format changes. Tests covering this cache policy were added but have not been executed.
+
+The active C4 installation on `bin9208/carrot-rust-dev`, the original `ajouatom/openpilot` source repository, and the existing AGNOS version remain untouched.
