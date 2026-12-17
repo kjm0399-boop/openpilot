@@ -41,10 +41,11 @@ def test_full_history_policy_runs_on_catch_up_without_mutating_caller_desire():
   frames, transforms, inputs = arguments()
   try:
     original = inputs['desire_pulse'].copy()
-    first = model.run(frames, transforms, inputs, True)
+    catchup = model.run(frames, transforms, inputs, True)
     np.testing.assert_array_equal(model.views['desire'], [0, 1, 0, 0, 0, 0, 0, 0])
     np.testing.assert_array_equal(inputs['desire_pulse'], original)
-    np.testing.assert_array_equal(first['outputs'][0], model.output)
+    assert catchup is None
+    assert model.process.stdin.getvalue() == b'r'
     model.run(frames, transforms, inputs, False)
     assert not model.views['desire'].any()
     inputs['desire_pulse'][1] = 0
