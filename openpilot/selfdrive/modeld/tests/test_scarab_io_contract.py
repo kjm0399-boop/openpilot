@@ -70,7 +70,10 @@ def valid_bundle_contract(monkeypatch):
      "lane_lines_prob", "desire_pred", "meta", "lead_prob", "lead", "plan", "desire_state"))}
   monkeypatch.setattr(cheddar_adapter, "model_metadata",
                       lambda bundle, device: (CHECKPOINT, slices, pairs, 2580))
-  return {"model_sha256": MODEL_SHA256, "runtime_revision": REVISION, "input_specs": specs}
+  output_specs = {"outputs": ((2580,), "float32", "CPU")}
+  output_specs.update({"next_" + name: (shape, dtype, "CPU") for name, (shape, dtype) in states.items()})
+  return {"model_sha256": MODEL_SHA256, "runtime_revision": REVISION,
+          "input_specs": specs, "output_specs": output_specs}
 
 
 def test_scarab_bundle_contract_accepts_pinned_recurrent_and_parser_contract(monkeypatch):
@@ -105,4 +108,19 @@ def test_scarab_bundle_contract_rejects_missing_parser_output(monkeypatch):
     return checkpoint, slices, pairs, count
   monkeypatch.setattr(cheddar_adapter, "model_metadata", missing_output)
   with pytest.raises(ValueError, match="parser output names"):
+    cheddar_adapter.validate_scarab_bundle_contract(bundle)
+
+
+
+def test_scarab_bundle_contract_rejects_wrong_flat_output_shape(monkeypatch):
+  bundle = valid_bundle_contract(monkeypatch)
+  bundle["output_specs"]["outputs"] = ((2579,), "float32", "CPU")
+  with pytest.raises(ValueError, match="flattened output tensor"):
+    cheddar_adapter.validate_scarab_bundle_contract(bundle)
+
+
+def test_scarab_bundle_contract_rejects_wrong_recurrent_output_alias(monkeypatch):
+  bundle = valid_bundle_contract(monkeypatch)
+  bundle["output_specs"]["next_state_feat_q"] = ((128, 1, 256), "float32", "CPU")
+  with pytest.raises(ValueError, match="recurrent output alias"):
     cheddar_adapter.validate_scarab_bundle_contract(bundle)
