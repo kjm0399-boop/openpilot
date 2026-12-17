@@ -9,21 +9,31 @@ Base commit: `234468f26e44dfff164b49b88ff615f9fde618f1`
 
 This is an integration audit, not a claim that a new model or OS is ready for the vehicle. Do not flash AGNOS, replace model weights, change the active C4 branch, or enable new longitudinal behavior based on this document. Preserve the existing CarrotPilot vehicle/safety policy and EV6 changes while porting upstream pieces in isolated stages.
 
-## Verified baseline in this branch
+## Pinned upstream release
+
+- Official repository: `commaai/openpilot`
+- Official tag: `v1.0`
+- Exact tag commit: `8773a6b3f7a92479638e2e97829a10d067f61e27`
+- Commit date: 2026-12-14 UTC; official 1.0 release announcement is dated 2026-12-15.
+- Official source tree: `85d3e8a09b5a094f98c4a6a14fa89ad1f9797147`
+- The working Carrot branch base is a separate repository/history. A direct GitHub compare between the Carrot commit and upstream tag is not available as a same-repository compare; do not treat unrelated histories as a clean merge.
+
+## Verified baseline in the Carrot Rust branch
 
 - `openpilot/common/version.h`: `COMMA_VERSION "0.11.1"`.
-- `openpilot/system/hardware/tici/agnos.json` and `agnos-tici.json`: custom AGNOS 19.8 Carrot Bluetooth build manifests; the C4/C3X manifest points at the `agnos-19.8-carrot-bt1` boot/system images.
+- `openpilot/system/hardware/tici/agnos.json` and `agnos-tici.json`: custom AGNOS 19.8 Carrot Bluetooth build manifests; C4/C3X points at `agnos-19.8-carrot-bt1` boot/system images.
 - `openpilot/selfdrive/modeld/model_catalog/catalog.json`: Carrot's external model catalog includes N16 Nav, MD v3, Flip Flop, Light speed, and Light speed 2. There is no Scarab entry in the repository tree.
 - `openpilot/selfdrive/modeld/model_catalog/n16.json`: N16 has a legacy generic model contract with `new_img=(2,6,128,256)`, navigation inputs, recurrent queues, and an output vector of 18,580 values.
 - `openpilot/selfdrive/carrot/traffic_stop.py`: Carrot has its own signal-stop obstacle shaping and stationary model-lead matcher. This is not the upstream 1.0 smart-lead planner.
 - The current Rust branch has JetLink / external GPU runtime integration. The latest base commit message concerns Jetson model catalog and diagnostics; that work must remain intact.
+- The recursive tree inventory shows the Carrot fork is much larger than the upstream 1.0 tree (13,197 versus 1,396 entries at the inspected commits), including the vendored `opendbc_repo`, Rust/Carrot modules, and generated/custom files. A wholesale upstream tree replacement is therefore unsafe.
 
 ## Official openpilot 1.0 findings
 
 Primary sources:
 - https://blog.comma.ai/1.0release/
 - https://blog.comma.ai/1.0release-model-card/
-- https://github.com/commaai/openpilot
+- https://github.com/commaai/openpilot/tree/v1.0
 
 The official release notes dated 2026-12-15 describe:
 - openpilot version 1.0 and autospeed as the default end-to-end longitudinal policy;
@@ -34,6 +44,16 @@ The official release notes dated 2026-12-15 describe:
 
 The model card specifies two 512x256 YUV frames from each road view (narrow and wide), a temporal policy attending to the previous two seconds, and outputs including a 10-second plan, lane/road-edge predictions, lead probability and future lead state, lateral/longitudinal action, and hard-brake probabilities. The release notes explicitly say visual cues are fused with radar in the lead planner; this is not merely a UI feature or a separate traffic-light detector toggle.
 
+### Upstream files inspected
+
+At the pinned `v1.0` tag:
+- `openpilot/selfdrive/modeld/modeld.py`: official model runtime uses tinygrad and its model artifact/JIT loading path; it is not the Carrot N16/JetLink catalog adapter.
+- `openpilot/selfdrive/controls/lib/longitudinal_planner.py`: upstream planner combines MPC, cruise, and end-to-end acceleration candidates; consumes `modelV2`, `radarState`, curve-speed and accel-boost logic.
+- `openpilot/selfdrive/controls/plannerd.py`: planner process wiring and message subscriptions.
+- `openpilot/common/version.h`: official version is `1.0`.
+- `openpilot/common/hardware/comma/agnos.json` and `openpilot/system/hardware/tici/agnos.json`: official partition manifests carry concrete boot/system image URLs, hashes, A/B flags, and device hashes. The upstream system partition is marked sparse and A/B-enabled; it is not safe to transplant a manifest without the matching updater/device assumptions.
+- The upstream recursive source tree does not expose a standalone path named Scarab, Autospeed, or smart-lead planner. Scarab is delivered through the model runtime/artifact path and planner behavior is integrated into the runtime/planner code, so the exact artifact acquisition and model-loading code must be traced before writing an adapter.
+
 ## Compatibility assessment
 
 ### Scarab: not a drop-in replacement
@@ -42,7 +62,7 @@ The current branch's N16/Light-Speed model pipeline and Scarab are materially di
 
 Required port work:
 1. Pin the exact official 1.0 source commit and Scarab artifact metadata (hash, size, runtime/backend, license/redistribution terms).
-2. Port the official Scarab inference path and preprocessing for C4's Qualcomm GPU, including memory/runtime requirements and recurrent temporal state.
+2. Trace the official model artifact download, verification, load, preprocess, and runtime selection path, then port the Scarab inference path for C4's Qualcomm GPU, including memory/runtime requirements and recurrent temporal state.
 3. Port output decoding and map the new policy/action and lead predictions into Carrot's existing message and planner interfaces.
 4. Add strict model contract checks (tensor names, shapes, dtypes, output dimensions, finite values, frame cadence, recurrent-state reset) and fail closed to the existing model if any check fails.
 5. Keep the Carrot/EV6 vehicle-control, CAN safety, Panda firmware, and steering behavior unchanged during the first model integration.
@@ -56,7 +76,7 @@ Port the upstream lead prediction semantics and planner logic as a separate laye
 
 ### AGNOS 20
 
-The current branch is pinned to a custom AGNOS 19.8 manifest. Official openpilot 1.0's AGNOS 20 is a C4/3X OS transition, not a normal Python package update. The official release describes boot-service consolidation, a reduced system image, and resource isolation. The current Carrot manifest points to custom boot and system images and carries Carrot-specific update/cache/confirmation logic.
+The current branch is pinned to a custom AGNOS 19.8 manifest. Official openpilot 1.0's AGNOS 20 is a C4/3X OS transition, not a normal Python package update. The official manifests include per-partition URLs, hashes, device hashes, sparse/full-check flags, and A/B metadata. The current Carrot manifest points to custom boot and system images and carries Carrot-specific update/cache/confirmation logic.
 
 Required port work:
 1. Identify the exact official AGNOS 20 C4 image/partition manifest and source commit; verify bootloader, kernel, system partition, A/B behavior, and updater assumptions.
@@ -82,5 +102,8 @@ Do not simply copy the upstream `agnos.json` over the custom manifest: the C4 im
 - Fork confirmed: `kjm0399-boop/openpilot` is a GitHub fork whose parent is `ajouatom/openpilot`.
 - The fork contains `bin9208/carrot-rust-dev`.
 - Working branch created from that branch: `work/ev6-scarab-agnos20-op1`.
-- No driving code, model selection, AGNOS manifest, active branch, or existing branch has been modified in this audit commit.
-- Next engineering step is to pin and inspect the official 1.0 source commit and exact Scarab artifact/runtime, then implement the isolated model adapter.
+- The official 1.0 tag and exact commit SHA are now pinned above.
+- Inspected the official model runtime, longitudinal planner, planner process, version file, and both AGNOS manifests.
+- Confirmed that official upstream does not provide a simple standalone Scarab file or a single Autospeed module to copy; this is a coordinated model-runtime/planner integration.
+- No driving code, model selection, AGNOS manifest, active branch, or existing branch has been modified in this audit update.
+- Next engineering step: trace official model artifact acquisition/loading and exact Scarab runtime contract, then compare the full modeld/planner dependency graph against the Carrot fork before implementing the isolated adapter.
