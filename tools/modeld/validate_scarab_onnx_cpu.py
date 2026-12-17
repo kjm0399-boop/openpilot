@@ -30,7 +30,7 @@ def main():
     raise SystemExit(f"FAIL model SHA-256 mismatch: {digest}")
   print(f"PASS pinned Scarab model SHA-256: {digest}")
 
-  graph = onnx.load(str(MODEL), load_external_data=True)
+  # Load the actual tracked binary, not a synthetic graph or LFS pointer.\n  graph = onnx.load(str(MODEL), load_external_data=True)
   onnx.checker.check_model(graph)
   print("PASS ONNX graph checker")
 
