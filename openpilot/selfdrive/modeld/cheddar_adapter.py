@@ -7,26 +7,41 @@ from openpilot.selfdrive.modeld.generic_model_runtime import GenericModelRuntime
 from openpilot.selfdrive.modeld.precompiled_artifact import prepare_jit
 
 
+def validate_scarab_bundle_contract(bundle):
+  """Validate the serialized model contract before allocating accelerator tensors."""
+  if bundle.get('model_sha256') != MODEL_SHA256 or bundle.get('runtime_revision') != REVISION:
+    raise ValueError('internal model/runtime identity mismatch')
+  specs = bundle['input_specs']
+  device = specs['new_img'][2]
+  if device.split(':')[0] not in ('QCOM', 'CPU', 'METAL', 'CUDA', 'NV'):
+    raise ValueError('unsupported internal model device')
+  checkpoint, output_slices, state_pairs, count = model_metadata(bundle, device=device)
+  if checkpoint != CHECKPOINT or count != 2580:
+    raise ValueError('internal model output contract mismatch')
+  expected = {'state_img_q': ((2, 5, 6, 128, 256), 'uint8'),
+              'state_desire_q': ((132, 1, 8), 'float32'), 'state_feat_q': ((128, 1, 512), 'float32')}
+  if set(state_pairs) != set(expected) or any(
+    name not in specs or tuple(specs[name][0]) != shape or np.dtype(specs[name][1]) != np.dtype(dtype)
+    for name, (shape, dtype) in expected.items()):
+    raise ValueError('internal model recurrent contract mismatch')
+  required_outputs = {'pose', 'wide_from_device_euler', 'road_transform', 'lane_lines',
+                      'road_edges', 'lane_lines_prob', 'desire_pred', 'meta', 'lead_prob',
+                      'lead', 'plan', 'desire_state'}
+  if not required_outputs.issubset(output_slices):
+    raise ValueError('internal model parser output names mismatch')
+  for name, section in output_slices.items():
+    if section.start is None or section.stop is None or section.start < 0 or section.stop > count or section.stop <= section.start:
+      raise ValueError(f'invalid internal model output slice: {name}')
+  return device, checkpoint, output_slices, state_pairs, count
+
+
 class CheddarAdapter(GenericModelRuntime):
   def __init__(self, bundle, width, height):
     from tinygrad import Tensor
     from openpilot.system.camerad.cameras.nv12_info import get_nv12_info
 
-    if bundle.get('model_sha256') != MODEL_SHA256 or bundle.get('runtime_revision') != REVISION:
-      raise ValueError('internal model/runtime identity mismatch')
-    self.device = bundle['input_specs']['new_img'][2]
-    if self.device.split(':')[0] not in ('QCOM', 'CPU', 'METAL', 'CUDA', 'NV'):
-      raise ValueError('unsupported internal model device')
-    self.checkpoint, self.output_slices, self.state_pairs, self.count = model_metadata(bundle, device=self.device)
-    if self.checkpoint != CHECKPOINT or self.count != 2580:
-      raise ValueError('internal model output contract mismatch')
+    self.device, self.checkpoint, self.output_slices, self.state_pairs, self.count = validate_scarab_bundle_contract(bundle)
     self.specs = bundle['input_specs']
-    expected = {'state_img_q': ((2, 5, 6, 128, 256), 'uint8'),
-                'state_desire_q': ((132, 1, 8), 'float32'), 'state_feat_q': ((128, 1, 512), 'float32')}
-    if set(self.state_pairs) != set(expected) or any(
-      tuple(self.specs[name][0]) != shape or np.dtype(self.specs[name][1]) != np.dtype(dtype)
-      for name, (shape, dtype) in expected.items()):
-      raise ValueError('internal model recurrent contract mismatch')
     stride, yh, uvh, _ = get_nv12_info(width, height)
     self.frame_size = stride * (yh + uvh)
     self.input_shapes = {'img': [self.frame_size], 'big_img': [self.frame_size]}
