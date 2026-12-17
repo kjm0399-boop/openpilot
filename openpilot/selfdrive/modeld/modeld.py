@@ -487,20 +487,41 @@ def main(demo=False):
     try:
       model_output = model.run(bufs, transforms, inputs, prepare_only)
     except Exception:
-      if not params.get_bool("UsbGpuActive") or small_model is None:
+      if params.get_bool("UsbGpuActive") and small_model is not None:
+        cloudlog.exception("eGPU model failed, falling back to internal GPU")
+        queue_usbgpu_error_tmux(params, "runtime model execution failed")
+        params.put_bool("UsbGpuActive", False)
+        params.put_bool("UsbGpuStartupFailed", True)
+        params.put_bool("UsbGpuLoading", False)
+        usbgpu_startup_pending = False
+        model = small_model
+        run_count = 0
+        try:
+          # Run the already-loaded internal model for this same camera frame.
+          model_output = model.run(bufs, transforms, inputs, prepare_only)
+        except Exception:
+          if not getattr(model, "isolated_runtime", False):
+            raise
+          cloudlog.exception("Scarab runtime failed after eGPU fallback; reverting to CD210")
+          from openpilot.selfdrive.modeld.internal_model_selection import internal_failed
+          internal_failed()
+          model = ModelState(vipc_client_main.width, vipc_client_main.height, False)
+          small_model = model
+          run_count = 0
+          model_output = model.run(bufs, transforms, inputs, prepare_only)
+      elif getattr(model, "isolated_runtime", False):
+        # A Scarab worker can fail after successful startup. Do not repeatedly
+        # restart modeld with the same selected model: fall back to the known
+        # native CD210 ModelState for the remainder of this ignition cycle.
+        cloudlog.exception("Scarab runtime failed; reverting to CD210")
+        from openpilot.selfdrive.modeld.internal_model_selection import internal_failed
+        internal_failed()
+        model = ModelState(vipc_client_main.width, vipc_client_main.height, False)
+        small_model = model
+        run_count = 0
+        model_output = model.run(bufs, transforms, inputs, prepare_only)
+      else:
         raise
-      cloudlog.exception("eGPU model failed, falling back to internal GPU")
-      queue_usbgpu_error_tmux(params, "runtime model execution failed")
-      params.put_bool("UsbGpuActive", False)
-      params.put_bool("UsbGpuStartupFailed", True)
-      params.put_bool("UsbGpuLoading", False)
-      usbgpu_startup_pending = False
-      model = small_model
-      run_count = 0
-      # Run the already-loaded internal model for this same camera frame. A
-      # missing modelV2 frame during fallback can otherwise cascade into a
-      # misleading communication/CAN error while selfdrived waits for modeld.
-      model_output = model.run(bufs, transforms, inputs, prepare_only)
     model_output = jetlink.finish(model_output)
     mt2 = time.perf_counter()
     inference_cpu_ms = (time.thread_time() - inference_cpu_start) * 1000
