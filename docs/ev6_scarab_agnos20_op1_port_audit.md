@@ -258,3 +258,11 @@ The user explicitly deferred AGNOS 20 on 2026-12-17. Keep the currently installe
 - Static review confirmed `modeld` forces Jetlink mode 0 while the isolated Scarab worker is selected, so the incompatible Jetlink warp callback is not entered in that mode. The existing eGPU/Jetlink path is otherwise retained.
 - The model-to-MPC path is wired through `LongitudinalPlanner.update(... model_v2=...)` only after Scarab worker readiness; only DPathRadar's matched primary physical lead is fused with model lead 0, while leadTwo remains radar-only. The current unit tests cover high-confidence fusion, low-confidence fallback, vision-only fallback, and preservation of Carrot stop obstacles.
 - No GitHub Actions workflow runs are associated with the latest head. All tests described here are authored/source-reviewed but remain unexecuted. C4 build, runtime timing, replay, and EV6 vehicle acceptance are still mandatory blockers.
+
+
+## Additional offline safety review (2026-12-17)
+
+- Scarab catch-up frames now execute the recurrent policy to advance the model's temporal state, but CheddarModelState.run() returns None when prepare_only is set. This matches the native CD210 contract: a dropped camera frame does not publish a stale/late ModelV2 action.
+- Worker warmup now runs the full Parser.parse_outputs() contract on three inference outputs before the parent marks the model ready. Missing output names, incompatible tensor lengths, and parser reshape errors therefore fail model startup and trigger the existing CD210 fallback instead of briefly enabling Scarab planner behavior.
+- The modeld startup path now disables the Scarab selection for that ignition when a USB eGPU is active, because the eGPU owns the live model output. The Jetlink/Carrot eGPU path remains unchanged; Scarab planner mode is now keyed to the actual active model object rather than a standby internal fallback model.
+- These are source-level corrections committed to the test branch. Unit tests, QCOM runtime, and real camera-frame behavior remain unexecuted because no build host or C4 session is online.
