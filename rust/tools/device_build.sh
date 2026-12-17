@@ -17,7 +17,7 @@ stamp=$store/device-built
 if [[ ! -f $stamp && -x rust/bin/openpilot-launch && -f $store/build.log ]]; then
   previous=$(sed -n 's/.*Build complete .* for \\([0-9a-f]\\{9\\}\\)$/\\1/p' "$store/build.log" | tail -n 1)
   if [[ -n $previous ]] && git cat-file -e "$previous^{commit}" 2>/dev/null; then
-    printf '%s\\n' "$previous" > "$stamp"
+    printf '%s\n' "$previous" > "$stamp"
   fi
 fi
 built_head=
@@ -330,7 +330,7 @@ if [[ -n $built_head ]] && ! native_inputs_changed "$built_head"; then
     [[ -x "rust/bin/$binary" ]] || all_binaries_present=0
   done
   if [[ $all_binaries_present == 1 ]]; then
-    printf '%s\\n' "$head" > "$stamp"
+    printf '%s\n' "$head" > "$stamp"
     status "Native build inputs unchanged; reusing installed Rust binaries"
     status "Build skipped in $(($(uptime_s) - started))s"
     bash rust/tools/device_cleanup.sh now "$root" "$store" || status 'Update cleanup failed'
