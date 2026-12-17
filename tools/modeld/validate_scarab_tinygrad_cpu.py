@@ -192,6 +192,8 @@ def main():
     subprocess.run([sys.executable, str(ROOT / "tools/modeld/check_cheddar_runtime.py"),
                     "--directory", str(Path(temp_dir) / "runtime-contract")],
                    check=True, env=helper_env, timeout=300)
+    subprocess.run([sys.executable, str(ROOT / "tools/modeld/check_scarab_model.py"), str(artifact)],
+                   check=True, env=helper_env | {"SEND_RAW_PRED": "1"}, timeout=600)
     print("PASS pinned Tinygrad CPU compiled inference", flush=True)
     print("PASS recurrent-state output shapes and finite values", flush=True)
     print("PASS three full ModelV2 parser warmup passes", flush=True)
