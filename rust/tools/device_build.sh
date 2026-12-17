@@ -7,8 +7,24 @@ set -uo pipefail
 root=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
 cd "$root" || exit 1
 head=$(git rev-parse HEAD) || exit 1
-stamp=rust/.device-built
-if [[ -x rust/bin/openpilot-launch && -f $stamp && $(<"$stamp") == "$head" ]]; then
+store=${OPENPILOT_BUILD_STORE:-/data/openpilot-build}
+mkdir -p "$store" || exit 1
+stamp=$store/device-built
+
+# The old stamp lived under rust/, where the updater's git clean -xdff
+# removes ignored files. Migrate the last successful build from its durable
+# log before truncating it; this avoids a one-time rebuild after this fix.
+if [[ ! -f $stamp && -x rust/bin/openpilot-launch && -f $store/build.log ]]; then
+  previous=$(sed -n 's/.*Build complete .* for \\([0-9a-f]\\{9\\}\\)$/\\1/p' "$store/build.log" | tail -n 1)
+  if [[ -n $previous ]] && git cat-file -e "$previous^{commit}" 2>/dev/null; then
+    printf '%s\\n' "$previous" > "$stamp"
+  fi
+fi
+built_head=
+if [[ -f $stamp ]]; then
+  built_head=$(git rev-parse "$(cat "$stamp")^{commit}" 2>/dev/null || true)
+fi
+if [[ -x rust/bin/openpilot-launch && -n $built_head && $built_head == "$head" ]]; then
   exit 0
 fi
 
@@ -21,8 +37,6 @@ if [[ -n $hidden ]]; then
   git update-index -q --refresh || true
 fi
 
-store=${OPENPILOT_BUILD_STORE:-/data/openpilot-build}
-mkdir -p "$store" || exit 1
 log=$store/build.log
 : > "$log"
 # Seconds since boot, not the wall clock: the clock jumps months forward
@@ -290,6 +304,40 @@ for ((i = 0; i < ${#arguments[@]}; i++)); do
   [[ ${arguments[i]} == --bin ]] && binaries+=("${arguments[i + 1]}")
 done
 
+# A Git commit is not necessarily a native build change. Compare the last
+# successful build with HEAD and only enter Cargo when a Rust/native input
+# changed. Python-only navigation, UI and tuning updates reuse installed bins.
+native_inputs_changed() {
+  local base=$1 changed path
+  [[ -n $base ]] || return 0
+  git cat-file -e "$base^{commit}" 2>/dev/null || return 0
+  [[ $(git rev-parse "$base^{commit}") == "$head" ]] && return 1
+  changed=$(git diff --name-only "$base" "$head") || return 0
+  while IFS= read -r path; do
+    case "$path" in
+      rust/Cargo.toml|rust/Cargo.lock|rust/ci/runtime/build-args.json|rust/crates/*|rust/vendor/*|rust/tools/device_build.sh|rust/tools/device_rustc.sh|rust/tools/device_cxx.sh|rust/tools/generate_manager_cars.py|rust/tools/build*.py|panda/*|opendbc_repo/*|msgq_repo/*|rednose_repo/*|tinygrad_repo/*|cereal/*|SConstruct|site_scons/*|launch_env.sh)
+        return 0 ;;
+      *.c|*.cc|*.cpp|*.h|*.hh|*.hpp|*.rs|*.capnp|*.proto|*.pyx|*.pxd|*.pxi|*/build.rs|*/SConscript|*/CMakeLists.txt)
+        return 0 ;;
+    esac
+  done <<< "$changed"
+  return 1
+}
+
+if [[ -n $built_head ]] && ! native_inputs_changed "$built_head"; then
+  all_binaries_present=1
+  for binary in "${binaries[@]}"; do
+    [[ -x "rust/bin/$binary" ]] || all_binaries_present=0
+  done
+  if [[ $all_binaries_present == 1 ]]; then
+    printf '%s\\n' "$head" > "$stamp"
+    status "Native build inputs unchanged; reusing installed Rust binaries"
+    status "Build skipped in $(($(uptime_s) - started))s"
+    bash rust/tools/device_cleanup.sh now "$root" "$store" || status 'Update cleanup failed'
+    exit 0
+  fi
+fi
+
 compile() {
   local jobs=$1 done=0 line
   status "Compiling with $jobs jobs"
@@ -321,7 +369,7 @@ compile() {
 
 built=
 compiled=0
-for jobs in 6 4 3 2; do
+for jobs in 4 3 2; do
   if compile "$jobs"; then
     built=1
     break
