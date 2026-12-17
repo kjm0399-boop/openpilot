@@ -56,7 +56,7 @@ The original Carrot branches and active vehicle installation must remain untouch
 
 ## Integration sequence
 
-A. Obtain and verify official Scarab artifact distribution, signed/official provenance, hashes, exact metadata, and C4 compatibility. This is a hard gate; do not use N16 or fabricate a model catalog entry as a substitute.
+A. Use the Scarab ONNX already packaged in the CarrotWIP source branch, with the pinned model SHA-256 and exact output contract. Verify the actual ONNX hash during C4 preparation and compare provenance against comma's official model card/release. A separately signed comma download URL/manifest has not yet been identified; do not substitute N16 or invent a catalog entry.
 
 B. Build a Scarab-only C4 runtime path behind an experimental parameter. Remove eGPU/Jetson code paths from this test branch's runtime selection, while leaving unrelated original branches unchanged.
 
@@ -80,13 +80,26 @@ H. Run static checks, unit tests, model output shape tests, route replay, Hyunda
 - Preserve incremental build caches and avoid unnecessary rebuild dependencies.
 - Measure cold build, incremental build, and normal boot separately.
 
-## Current blockers / truth status
+## Current implementation status (2026-12-17)
 
-- Source-level official v1.0 and Carrot comparison exists in the companion audit notes.
-- Official Scarab model artifact and its signed distribution/hash are not yet located/verified in the inspected public source. The official v1.0 SCons file inspected in the source still compiles the legacy `driving_supercombo.onnx` to `driving_tinygrad.pkl`; this does not establish that the public source tree contains the Scarab weights. The release announcement confirms Scarab exists, but artifact acquisition remains a hard gate.
-- The existing Carrot branch already has `leadsV3` message transport, but its custom MPC does not yet consume and fuse model lead acceleration trajectories like upstream 1.0.
-- No source code, model catalog, AGNOS manifest, Panda firmware, or active C4 installation has been changed as part of this planning document.
-- The currently available GitHub file-edit interface does not provide a full checkout, shell, model build, replay, or unit-test runner. This document records the implementation target; it is not a claim that code integration or validation is complete.
+<badge color="success">Source code committed to the test branch</badge>
+
+- Scarab model file added at `openpilot/selfdrive/modeld/models/scarab.onnx` (69,699,274 bytes; Git blob `09ce5b4aadb7132b36237a59debfe76599100d03`). The CarrotWIP runtime pins expected model SHA-256 `586696c9557db8523c1bf47d21e6dcb6bfd7a6076eab39e550dbaa21cf80840c`; the C4 compiler verifies it before compilation.
+- The pinned tinygrad source archive is included at `openpilot/selfdrive/modeld/runtimes/tinygrad-9ae5c0bd3d41b172e156ad3298b7be17d9321afe.tar.gz` (11,799,278 bytes) with a pinned archive checksum.
+- Added the isolated Scarab adapter, model worker, runtime, and preparation path. The model runs on the C4's internal QCOM backend; no eGPU, Jetson, Chestnut, or Springbok is required for this path.
+- Added an internal-model setting: `0 = CD210`, `1 = Scarab`. New installations default to Scarab; an already-persisted value of 0 remains 0 until explicitly changed. Selection is frozen for a boot, and a failed Scarab preparation/load falls back to CD210 for that boot.
+- `modeld` now prepares the selected internal model and loads Scarab through the worker. The compiled PKL and runtime extraction are cached; subsequent boots skip compilation when the cache identity matches. The first Scarab use on a device can still require a one-time compile (up to the guarded 600-second timeout).
+- Ported official 1.0 model/radar lead trajectory fusion into the Carrot MPC interface. The planner passes `modelV2.leadsV3`; the MPC fuses model acceleration forecasts with matched radar tracks and retains a conservative radar trajectory under hard-braking conditions.
+- These changes are committed on `work/ev6-scarab-agnos20-op1`; the active C4 branch and the original source repository remain untouched.
+
+## Remaining blockers / truth status
+
+- The model file and runtime are present in the test branch, but the actual ONNX bytes have not yet been downloaded into a local build environment or compiled on a C4. The pinned SHA-256 is checked by the code at runtime; it has not been independently recomputed in this session.
+- Scarab model loading and smart-lead fusion are source-integrated but not yet unit-tested, replay-tested, or C4-tested.
+- The full openpilot 1.0 longitudinal behavior is not complete yet: set-speed-as-maximum-cap, model-led red/green-light and curve decisions, personality behavior, and removal of conflicting Carrot speed-decision overrides still need porting and verification.
+- Full end-to-end lateral action semantics and EV6-specific controller regression checks remain to be completed.
+- AGNOS 20 remains a separate, unflashed milestone. No Panda firmware or active C4 installation has been changed.
+- The currently available GitHub file-edit interface does not provide a full checkout, shell, model build, replay, or unit-test runner. GitHub source commits are not evidence that compilation or runtime validation passed.
 
 ## Acceptance criteria
 
