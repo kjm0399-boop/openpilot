@@ -29,6 +29,7 @@ jobs:
           lfs: false
           sparse-checkout: |
             tools/ci/ev6_test_branch_validation.py
+            tools/ci/test_device_build_cache.py
             cereal/
             opendbc_repo/
             msgq_repo/
@@ -56,6 +57,10 @@ jobs:
             openpilot/selfdrive/controls/tests/test_scarab_lead_fusion.py
             openpilot/selfdrive/carrot/traffic_stop.py
             openpilot/selfdrive/modeld/cheddar_runtime.py
+            openpilot/selfdrive/modeld/cheddar_model.py
+            openpilot/selfdrive/modeld/helpers.py
+            openpilot/selfdrive/modeld/big_model.py
+            openpilot/selfdrive/modeld/big_model_status.py
             openpilot/selfdrive/modeld/generic_model_runtime.py
             openpilot/selfdrive/modeld/precompiled_artifact.py
             openpilot/selfdrive/modeld/output_validation.py
@@ -139,6 +144,7 @@ jobs:
             tools/modeld/validate_scarab_tinygrad_cpu.py
             tools/modeld/check_cheddar_aliases.py
             tools/modeld/check_cheddar_runtime.py
+            tools/modeld/check_scarab_model.py
             openpilot/selfdrive/modeld/models/scarab.onnx
             openpilot/selfdrive/modeld/runtimes/tinygrad-9ae5c0bd3d41b172e156ad3298b7be17d9321afe.tar.gz
             openpilot/selfdrive/modeld/cheddar_runtime.py
