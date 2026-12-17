@@ -24,6 +24,16 @@ def validate_scarab_bundle_contract(bundle):
     name not in specs or tuple(specs[name][0]) != shape or np.dtype(specs[name][1]) != np.dtype(dtype)
     for name, (shape, dtype) in expected.items()):
     raise ValueError('internal model recurrent contract mismatch')
+  output_specs = bundle['output_specs']
+  flat_output = output_specs.get('outputs')
+  if (flat_output is None or tuple(flat_output[0]) != (2580,)
+      or np.dtype(flat_output[1]) != np.dtype('float32') or flat_output[2] != device):
+    raise ValueError('internal model flattened output tensor contract mismatch')
+  for state_name, next_name in state_pairs.items():
+    source, target = specs[state_name], output_specs.get(next_name)
+    if (target is None or tuple(source[0]) != tuple(target[0])
+        or np.dtype(source[1]) != np.dtype(target[1]) or source[2] != target[2]):
+      raise ValueError(f'internal model recurrent output alias mismatch: {state_name}')
   required_outputs = {'pose', 'wide_from_device_euler', 'road_transform', 'lane_lines',
                       'road_edges', 'lane_lines_prob', 'desire_pred', 'meta', 'lead_prob',
                       'lead', 'plan', 'desire_state'}
