@@ -103,10 +103,10 @@ def load(width, height, default):
     except Exception:
       traceback.print_exc()
       selection.internal_failed()
-      try:
-        ARTIFACT.with_suffix('.stamp').unlink(missing_ok=True)
-      except OSError:
-        traceback.print_exc()
+      # Keep the compiled cache after a runtime startup failure. A transient or
+      # deterministic worker error must not trigger another 10-minute compile
+      # on every ignition. Cache invalidation is an explicit offroad recovery.
+      print('Scarab worker failed; retaining compiled cache and using CD210 for this boot', flush=True)
   return default(width, height, False)
 
 
