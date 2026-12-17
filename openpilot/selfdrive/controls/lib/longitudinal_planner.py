@@ -147,7 +147,7 @@ class LongitudinalPlanner:
     # Scarab uses openpilot 1.0 Autospeed continuously: the model trajectory
     # and action are primary, with the set speed retained as a maximum cap.
     self.internal_model_check_time += self.dt
-    if self.internal_model_check_time >= 1.0:
+    if self.internal_model_check_time >= 0.1:
       self.internal_model_check_time = 0.0
       try:
         from openpilot.selfdrive.modeld.internal_model_selection import is_ready
