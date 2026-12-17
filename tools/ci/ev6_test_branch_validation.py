@@ -86,6 +86,11 @@ def main():
           ("test_safe_obstacle_distance_matches_following_and_braking_terms",
            "test_blended_mode_smoothly_releases_signal_stop_above_release_boundary"),
           "MPC stop math unit tests")
+  require((ROOT / "openpilot/selfdrive/controls/tests/test_scarab_lead_fusion.py").read_text(),
+          ("test_model_acceleration_is_fused_only_for_confident_radar_match",
+           "test_low_model_probability_keeps_radar_only_trajectory",
+           "test_vision_only_primary_does_not_use_radar_fusion"),
+          "Scarab model/radar lead fusion regression tests")
   require((ROOT / "openpilot/selfdrive/modeld/tests/test_scarab_io_contract.py").read_text(),
           ("test_scarab_output_names_and_tensor_shapes_match_modelv2_parser",
            "test_scarab_bundle_contract_rejects_wrong_recurrent_state_shape"),
