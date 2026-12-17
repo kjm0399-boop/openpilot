@@ -83,3 +83,26 @@ def test_worker_startup_failure_keeps_compiled_cache(tmp_path, monkeypatch):
   fallback = object()
   assert internal.load(1928, 1208, lambda width, height, usbgpu: fallback) is fallback
   assert marker.read_text() == "valid-compile-identity"
+
+
+
+def test_normal_modeld_startup_never_compiles_missing_scarab_even_offroad(tmp_path, monkeypatch):
+  from openpilot.selfdrive.modeld import internal_model_selection as selection
+  from openpilot.selfdrive.modeld import helpers
+
+  artifact = tmp_path / "scarab_tinygrad.pkl"
+  monkeypatch.setattr(internal, "ARTIFACT", artifact)
+  monkeypatch.setattr(internal, "compile_identity", lambda device: "compile-id")
+  monkeypatch.setattr(selection, "status", lambda: {})
+  monkeypatch.setattr(selection, "freeze", lambda: "scarab")
+  deferred = []
+  monkeypatch.setattr(selection, "defer_until_offroad", lambda: deferred.append(True))
+  monkeypatch.setattr(selection, "Params", lambda: type("P", (), {"get_bool": lambda self, key: False})())
+  monkeypatch.setattr(helpers, "get_tg_input_devices", lambda *args, **kwargs: {"WARP_DEV": "QCOM"})
+  monkeypatch.setattr(internal.runtime, "ensure_runtime", lambda *args: pytest.fail("runtime must not be installed during normal modeld startup"))
+
+  internal.prepare()
+
+  assert deferred == [True]
+  assert not artifact.exists()
+  assert not artifact.with_suffix(".stamp").exists()
