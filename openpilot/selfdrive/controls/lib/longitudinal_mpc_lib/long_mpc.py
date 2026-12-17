@@ -104,19 +104,9 @@ def get_T_FOLLOW(personality=log.LongitudinalPersonality.standard):
 def get_stopped_equivalence_factor(v_lead, brake=COMFORT_BRAKE):
   return (v_lead**2) / (2 * brake)
 
-def get_safe_obstacle_distance(v_ego, t_follow=None, comfort_brake=COMFORT_BRAKE, stop_distance=STOP_DISTANCE):
-  if t_follow is None:
-    t_follow = get_T_FOLLOW()
-  return (v_ego**2) / (2 * comfort_brake) + t_follow * v_ego + stop_distance
-
-def get_blended_traffic_stop_obstacle_distance(stop_distance, cruise_position, v_cruise,
-                                            t_follow, comfort_brake, standstill_distance,
-                                            distance_adjust):
-  """Keep Carrot's confirmed stop point as an MPC obstacle in Scarab blended mode."""
-  cruise_obstacle = cruise_position + get_safe_obstacle_distance(
-    max(0.0, v_cruise), t_follow, comfort_brake, standstill_distance,
-  )
-  return get_traffic_stop_obstacle_distance(stop_distance, cruise_obstacle, distance_adjust)
+from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.stop_obstacle_math import (
+  get_safe_obstacle_distance, get_blended_traffic_stop_obstacle_distance,
+)
 
 
 def desired_follow_distance(v_ego, v_lead, comfort_brake, stop_distance, t_follow=None):
