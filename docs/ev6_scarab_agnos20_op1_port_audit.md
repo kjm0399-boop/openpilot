@@ -196,3 +196,8 @@ The test branch now contains the Scarab ONNX artifact, pinned tinygrad archive, 
 A build-cache correction was added after review: each boot verifies the ONNX SHA-256 against the pinned model digest, while routine edits to the inference worker, adapter, generic runtime wrapper, or model-selection code no longer invalidate the compiled Scarab artifact. The cache identity is pinned to the model digest, tinygrad revision/archive checksum, backend, camera resolutions, explicit compile-contract version, and C4 NV12 layout. The contract version must be bumped if the serialized compiled graph, compiler invocation, or warp format changes. Tests covering this cache policy were added but have not been executed.
 
 The active C4 installation on `bin9208/carrot-rust-dev`, the original `ajouatom/openpilot` source repository, and the existing AGNOS version remain untouched.
+
+
+### Scarab readiness gate correction (2026-12-17)
+
+Source review found a startup race: planner processes could observe the requested Scarab selection before the internal worker had successfully initialized, then enable Scarab-only MPC fusion while modeld was still preparing or had already fallen back to CD210. The selector now freezes the requested model on first access, exposes a separate `is_ready()` state, and the planner/plannerd only enable Scarab-specific behavior after `CheddarModelState` has started, validated the checkpoint/output contract, and warmed its worker. A worker startup failure records CD210 fallback before Scarab-only planner logic can activate. A regression test covers pre-ready, ready, and fallback states. This is source-level coverage only; tests and C4 startup have not yet run.
