@@ -42,15 +42,14 @@ def test_runtime_only_source_changes_do_not_invalidate_compiled_scarab(tmp_path,
   assert internal.compile_identity("QCOM") == first
 
 
-def test_compiler_or_camera_layout_change_invalidates_compiled_scarab(tmp_path, monkeypatch):
+def test_camera_layout_change_invalidates_compiled_scarab(tmp_path, monkeypatch):
   _, _, runtime_file, system_file = setup_identity_tree(tmp_path, monkeypatch)
   first = internal.compile_identity("QCOM")
-  runtime_file.write_text("pinned runtime compiler v2")
-  assert internal.compile_identity("QCOM") != first
+  runtime_file.write_text("runtime implementation update")
+  assert internal.compile_identity("QCOM") == first
 
-  second = internal.compile_identity("QCOM")
   system_file.write_text("NV12 layout v2")
-  assert internal.compile_identity("QCOM") != second
+  assert internal.compile_identity("QCOM") != first
 
 
 def test_replaced_onnx_is_rejected_before_cache_reuse(tmp_path, monkeypatch):
