@@ -84,6 +84,7 @@ def internal_failed():
   state.update(effective='cd210', state='fallback', failed=True)
   _write(params, state)
 
+
 def defer_until_offroad():
   """Use CD210 for this ignition while a missing Scarab artifact is prepared."""
   params = Params()
@@ -96,11 +97,12 @@ def defer_until_offroad():
 
 
 def retry_deferred():
-  """Allow an explicit offroad precompile to reselect Scarab in this boot."""
+  """Re-evaluate a deferred selection before an explicit offroad precompile."""
   params = Params()
   state = _read(params)
-  if state.get('boot') == boot_id() and state.get('requested') == 'scarab' and state.get('state') == 'deferred':
-    state.update(effective='scarab', state='selected', failed=False)
+  if state.get('boot') == boot_id() and state.get('state') == 'deferred':
+    requested = requested_id(params)
+    state.update(requested=requested, effective=requested, state='selected', failed=False)
     _write(params, state)
-    return 'scarab'
+    return requested
   return freeze()
