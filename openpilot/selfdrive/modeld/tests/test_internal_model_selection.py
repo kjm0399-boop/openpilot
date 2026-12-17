@@ -35,3 +35,27 @@ def test_internal_model_selection_freezes_and_falls_back_per_boot(monkeypatch):
   current_boot[0] = 'boot-b'
   assert selection.freeze() == 'scarab'
   assert selection.internal_id() == 'scarab'
+
+
+def test_internal_model_id_freezes_first_request_and_readiness_waits_for_worker(monkeypatch):
+  params = FakeParams()
+  current_boot = ['boot-ready']
+  monkeypatch.setattr(selection, 'Params', lambda: params)
+  monkeypatch.setattr(selection, 'boot_id', lambda: current_boot[0])
+
+  # Planner may start before modeld. First selector access freezes the request,
+  # but Scarab-specific controls remain disabled until worker initialization.
+  assert selection.internal_id() == 'scarab'
+  assert selection.status()['state'] == 'selected'
+  assert not selection.is_ready()
+
+  params.requested = 0
+  assert selection.internal_id() == 'scarab'  # selection is immutable this boot
+  assert not selection.is_ready()
+
+  selection.mark_ready()
+  assert selection.is_ready()
+
+  selection.internal_failed()
+  assert selection.internal_id() == 'cd210'
+  assert not selection.is_ready()
