@@ -222,3 +222,11 @@ A further modeld integration check found that Carrot's Jetlink shadow warp callb
 - A longitudinal integration blocker remains: while Scarab is ready, `LongitudinalPlanner` forces MPC mode to `blended`. In `LongitudinalMpc.update`, blended mode sets `stop_x` to 1000 m and builds its obstacle set from leads only, bypassing Carrot's explicit `stop_dist` / traffic-stop obstacle. Carrot's soft speed reduction still influences the cruise candidate, and Scarab's `action.shouldStop` is consumed, but neither proves that the existing Carrot red-light/stop-sign stop point remains enforced. This must be reconciled and replay-tested before any vehicle test.
 - GitHub Actions reports no run for the current work-branch commits. The focused-validation workflow is configured only for pushes/PRs targeting `dev`, `dev-md`, or `main`, so the branch currently has no CI evidence.
 - No Python unit tests, syntax suite, source build, Scarab compile, replay, parked C4 runtime, or road test has been executed in this session. The branch is not approved for driving.
+
+
+## 2026-12-17: Carrot stop obstacle retained in Scarab blended MPC
+
+- Fixed the confirmed longitudinal integration gap: `LongitudinalMpc.update()` no longer substitutes the 1000 m inactive-stop sentinel merely because the controller is in `blended` mode. The actual `carrot.stop_dist` is retained for both ACC and blended paths.
+- Blended mode now adds a third MPC obstacle for the Carrot stop endpoint, using the same configured distance adjustment and smooth release behavior as ACC. Its cruise-safe reference is derived from the blended cruise target and the existing safe-obstacle-distance calculation. This preserves the Scarab model trajectory/cruise blend while keeping red-light, stop-sign, and user-requested stop endpoints in the MPC constraint set.
+- The blended path now also uses `carrot.v_cruise`, which contains Carrot's existing soft stop-speed cap, rather than bypassing that cap with the unmodified planner cruise argument.
+- Added focused unit tests for an active Carrot stop obstacle and for the inactive 1000 m sentinel remaining non-constraining. The test runner has not been executed; static inspection only. Replay against EV6 logs remains mandatory before C4 validation.
