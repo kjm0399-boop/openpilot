@@ -45,7 +45,7 @@ def compile_identity(device):
   return identity.hexdigest()
 
 
-def prepare():
+def prepare(*, explicit=False):
   state = selection.status()
   if state.get('state') == 'deferred':
     # An earlier onroad start safely used CD210 because the first-use compile
@@ -67,12 +67,17 @@ def prepare():
     marker = ARTIFACT.with_suffix('.stamp')
     if ARTIFACT.is_file() and marker.is_file() and marker.read_text() == identity:
       return
-    # Never spend the first ~10 minutes compiling a model while the vehicle is
-    # onroad. Use CD210 for this ignition and let an explicit parked invocation
-    # prepare the persistent artifact for the next ignition.
+    # Never compile synchronously inside modeld startup, even while parked:
+    # that blocks modeld and can make every first-use boot appear hung. Normal
+    # startup always uses CD210 when the cache is missing. Only the explicit
+    # offroad command (python internal_model.py) may perform the one-time compile.
+    if not explicit:
+      selection.defer_until_offroad()
+      print('Scarab artifact missing; normal startup stays on CD210; run internal_model.py while parked to prepare it', flush=True)
+      return
     if selection.Params().get_bool('IsOnroad'):
       selection.defer_until_offroad()
-      print('Scarab artifact missing; deferred compile until vehicle is offroad', flush=True)
+      print('Scarab compile refused while onroad; use CD210 for this ignition', flush=True)
       return
     runtime.ensure_runtime(ARTIFACT.parent / '.cheddar-runtime')
     env = os.environ | {'DEV': device, 'OPENBLAS_NUM_THREADS': '1', 'OMP_NUM_THREADS': '1'}
@@ -111,4 +116,4 @@ def load(width, height, default):
 
 
 if __name__ == '__main__':
-  prepare()
+  prepare(explicit=True)
