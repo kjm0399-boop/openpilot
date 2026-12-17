@@ -17,6 +17,7 @@ EXPECTED_INPUTS = {
   "state_desire_q": ((132, 1, 8), "tensor(float)"),
   "state_feat_q": ((128, 1, 512), "tensor(float)"),
 }
+AUXILIARY_INPUTS = {"desire", "traffic_convention", "action_t"}
 STATE_OUTPUTS = {
   "next_state_img_q": (2, 5, 6, 128, 256),
   "next_state_desire_q": (132, 1, 8),
@@ -39,10 +40,15 @@ def main():
   inputs = {item.name: item for item in session.get_inputs()}
   outputs = {item.name: item for item in session.get_outputs()}
 
-  missing_inputs = set(EXPECTED_INPUTS) - set(inputs)
-  missing_outputs = {"outputs", *STATE_OUTPUTS} - set(outputs)
-  if missing_inputs or missing_outputs:
-    raise SystemExit(f"FAIL ONNX names missing: inputs={sorted(missing_inputs)}, outputs={sorted(missing_outputs)}")
+  expected_inputs = set(EXPECTED_INPUTS) | AUXILIARY_INPUTS
+  expected_outputs = {"outputs", *STATE_OUTPUTS}
+  if set(inputs) != expected_inputs or set(outputs) != expected_outputs:
+    raise SystemExit(
+      f"FAIL ONNX names: inputs={sorted(inputs)} expected={sorted(expected_inputs)}; "
+      f"outputs={sorted(outputs)} expected={sorted(expected_outputs)}"
+    )
+  print(f"PASS exact ONNX input names: {sorted(inputs)}")
+  print(f"PASS exact ONNX output names: {sorted(outputs)}")
 
   feed = {}
   for name, (expected_shape, expected_type) in EXPECTED_INPUTS.items():
