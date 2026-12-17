@@ -370,9 +370,9 @@ class LongitudinalPlanner:
     output_a_target_e2e = sm['modelV2'].action.desiredAcceleration
     output_should_stop_e2e = sm['modelV2'].action.shouldStop
     if self.scarab_active:
-      # The older branch has no vehicleParameters.roll publisher; use the
-      # model's yaw-rate/lateral-acceleration estimate without roll correction.
-      curve_offset = self.curve_speed.update(sm['modelV2'], 0.0)
+      # This branch publishes the calibrated vehicle roll through liveParameters.
+      roll = sm['liveParameters'].roll if sm.valid['liveParameters'] else 0.0
+      curve_offset = self.curve_speed.update(sm['modelV2'], roll)
       output_a_target_e2e += curve_offset
       output_a_target_e2e = self.accel_boost.update(sm, output_a_target_e2e, curve_offset)
     output_v_target_now_e2e = sm['modelV2'].action.desiredVelocity
