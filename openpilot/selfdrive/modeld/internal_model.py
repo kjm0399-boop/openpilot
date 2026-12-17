@@ -46,7 +46,14 @@ def compile_identity(device):
 
 
 def prepare():
-  if selection.freeze() != 'scarab':
+  state = selection.status()
+  if state.get('state') == 'deferred':
+    # An earlier onroad start safely used CD210 because the first-use compile
+    # was not allowed to block modeld. An explicit offroad invocation can retry.
+    if selection.Params().get_bool('IsOnroad'):
+      return
+    selection.retry_deferred()
+  elif selection.freeze() != 'scarab':
     return
   if selection.status().get('failed'):
     return
@@ -56,10 +63,17 @@ def prepare():
     if device == 'CPU' and sys.platform != 'darwin':
       device = 'CPU:LLVM'
     identity = compile_identity(device)
-    runtime.ensure_runtime(ARTIFACT.parent / '.cheddar-runtime')
     marker = ARTIFACT.with_suffix('.stamp')
     if ARTIFACT.is_file() and marker.is_file() and marker.read_text() == identity:
       return
+    # Never spend the first ~10 minutes compiling a model while the vehicle is
+    # onroad. Use CD210 for this ignition and let an explicit parked invocation
+    # prepare the persistent artifact for the next ignition.
+    if selection.Params().get_bool('IsOnroad'):
+      selection.defer_until_offroad()
+      print('Scarab artifact missing; deferred compile until vehicle is offroad', flush=True)
+      return
+    runtime.ensure_runtime(ARTIFACT.parent / '.cheddar-runtime')
     env = os.environ | {'DEV': device, 'OPENBLAS_NUM_THREADS': '1', 'OMP_NUM_THREADS': '1'}
     if device == 'QCOM':
       env.update(IMAGE='1', FLOAT16='1', NOLOCALS='1', JIT_BATCH_SIZE='0', OPENPILOT_HACKS='1')
