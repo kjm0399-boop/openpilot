@@ -82,6 +82,8 @@ class LongitudinalPlanner:
     self.v_cruise_kph = 0.0
 
     self.params = Params()
+    self.scarab_active = False
+    self.internal_model_check_time = 1.0
     self.coasting = CruiseCoastingPlan()
     self.coasting_percent = 0
     self.coasting_param_time = 1.0
@@ -137,6 +139,18 @@ class LongitudinalPlanner:
 
     self.v_cruise_kph = carrot.update(sm, v_cruise_kph, self.mpc.mode)
     self.mpc.mode = carrot.mode
+
+    # Scarab uses openpilot 1.0 Autospeed continuously: the model trajectory
+    # and action are primary, with the set speed retained as a maximum cap.
+    self.internal_model_check_time += self.dt
+    if self.internal_model_check_time >= 1.0:
+      self.internal_model_check_time = 0.0
+      try:
+        from openpilot.selfdrive.modeld.internal_model_selection import internal_id
+        self.scarab_active = internal_id() == 'scarab'
+      except Exception:
+        self.scarab_active = False
+
     v_cruise = self.v_cruise_kph * CV.KPH_TO_MS
 
     vCluRatio = sm['carState'].vCluRatio
@@ -170,6 +184,11 @@ class LongitudinalPlanner:
     else:
       accel_limits = [ACCEL_MIN, ACCEL_MAX]
       accel_limits_turns = [ACCEL_MIN, ACCEL_MAX]
+
+    # Preserve the existing physical turn-acceleration bounds above, but don't
+    # let legacy ACC mode bypass Scarab's end-to-end scene-speed action.
+    if self.scarab_active:
+      self.mpc.mode = 'blended'
 
     coasting_turn_blocked = accel_limits_turns[1] < accel_limits[1] - 0.05
 
