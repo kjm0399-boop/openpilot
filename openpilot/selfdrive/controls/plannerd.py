@@ -18,7 +18,7 @@ import openpilot.cereal.messaging as messaging
 from openpilot.selfdrive.carrot.carrot_functions import CarrotPlanner
 from openpilot.selfdrive.carrot.radar import effective_radar_track_mode
 from openpilot.selfdrive.carrot.radar_motion.timing import front_radar_distance_delay_s
-from openpilot.selfdrive.modeld.internal_model_selection import internal_id as internal_model_id
+from openpilot.selfdrive.modeld.internal_model_selection import is_ready as internal_model_ready
 
 
 LIVE_TRACKS_FALLBACK_TIMEOUT_S = 0.10
@@ -77,7 +77,7 @@ def main():
     if loop_start - last_model_selection_check >= 1.0:
       last_model_selection_check = loop_start
       try:
-        scarab_active = internal_model_id() == 'scarab'
+        scarab_active = internal_model_ready()
       except Exception:
         scarab_active = False
     timings = {'poll_ms': (loop_start - wait_start) * 1000}
