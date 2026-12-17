@@ -1,30 +1,46 @@
-import sys
-from types import ModuleType, SimpleNamespace
+"""Focused tests for the production lead-fusion method without native MPC codegen."""
+import ast
+from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 
-# These tests exercise the pure lead-trajectory method, not CasADi codegen or
-# the compiled Acados solver. Keep those unrelated native dependencies out of
-# the host-only test while importing the production LongitudinalMpc method.
-interfaces = ModuleType("opendbc.car.interfaces")
-interfaces.ACCEL_MIN = -4.0
-sys.modules.setdefault("opendbc.car.interfaces", interfaces)
-casadi = ModuleType("casadi")
-casadi.SX = object
-casadi.vertcat = lambda *args: None
-sys.modules.setdefault("casadi", casadi)
-solver = ModuleType("openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.c_generated_code.acados_ocp_solver_pyx")
-solver.AcadosOcpSolverCython = object
-sys.modules.setdefault(solver.__name__, solver)
 
-from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import (
-  LongitudinalMpc,
-  get_blended_traffic_stop_obstacle_distance,
-)
+def load_production_lead_methods():
+  source_path = Path(__file__).resolve().parents[1] / "lib/longitudinal_mpc_lib/long_mpc.py"
+  tree = ast.parse(source_path.read_text(), filename=str(source_path))
+  mpc = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "LongitudinalMpc")
+  methods = [node for node in mpc.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+             and node.name in ("integrate_lead", "process_lead")]
+  if {node.name for node in methods} != {"integrate_lead", "process_lead"}:
+    raise AssertionError("production LongitudinalMpc lead methods not found")
+
+  times = np.linspace(0.0, 10.0, 13)
+  namespace = {
+    "np": np,
+    "T_IDXS": times,
+    "T_DIFFS": np.diff(times, prepend=[0.0]),
+    "LEAD_ACCEL_TAU": 1.5,
+    "MIN_X_LEAD_FACTOR": 0.5,
+    "ACCEL_MIN": -4.0,
+    "CLIP_MODEL_LEAD_ACCEL": 2.0,
+    "RADAR_RESIDUAL_W": np.exp(-times / 2.0),
+    "STOP_DISTANCE": 6.0,
+    "LEAD_FALLBACK_RANGE": [2.5, 3.5],
+    "ModelConstants": SimpleNamespace(LEAD_T_IDXS=np.linspace(0.0, 10.0, 6)),
+    "get_stopped_equivalence_factor": lambda speed, brake=2.5: speed ** 2 / (2.0 * brake),
+  }
+  test_class = ast.ClassDef(name="LeadFusionHarness", bases=[], keywords=[], body=methods, decorator_list=[])
+  module = ast.fix_missing_locations(ast.Module(body=[test_class], type_ignores=[]))
+  exec(compile(module, str(source_path), "exec"), namespace)
+  return namespace["LeadFusionHarness"]
+
+
+LeadFusionHarness = load_production_lead_methods()
 
 
 def make_mpc():
-  mpc = object.__new__(LongitudinalMpc)
+  mpc = LeadFusionHarness()
   mpc.x0 = np.array([0.0, 20.0, 0.0])
   return mpc
 
@@ -68,8 +84,21 @@ def test_vision_only_primary_does_not_use_radar_fusion():
   np.testing.assert_allclose(fused, radar_only)
 
 
+def test_missing_radar_lead_does_not_fuse_a_vision_prediction():
+  mpc = make_mpc()
+  model = SimpleNamespace(a=[-5.0, -5.0, -5.0, -5.0, -5.0, -5.0])
+
+  fused, _ = mpc.process_lead(None, model)
+  radar_only, _ = mpc.process_lead(None, None)
+
+  np.testing.assert_allclose(fused, radar_only)
+
 
 def test_scarab_blended_mpc_keeps_carrot_signal_stop_obstacle():
+  from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.stop_obstacle_math import (
+    get_blended_traffic_stop_obstacle_distance,
+  )
+
   obstacle = get_blended_traffic_stop_obstacle_distance(
     stop_distance=35.0,
     cruise_position=0.0,
@@ -79,12 +108,14 @@ def test_scarab_blended_mpc_keeps_carrot_signal_stop_obstacle():
     standstill_distance=6.0,
     distance_adjust=2.5,
   )
-  # A confirmed stop point must constrain the model trajectory before the
-  # cruise-safe obstacle; it must not be replaced with the 1000 m sentinel.
   assert 35.0 < obstacle < 200.0
 
 
 def test_scarab_blended_mpc_leaves_inactive_carrot_stop_unconstraining():
+  from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.stop_obstacle_math import (
+    get_blended_traffic_stop_obstacle_distance,
+  )
+
   obstacle = get_blended_traffic_stop_obstacle_distance(
     stop_distance=1000.0,
     cruise_position=0.0,
