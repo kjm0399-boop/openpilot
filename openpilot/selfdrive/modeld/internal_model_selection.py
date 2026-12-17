@@ -2,7 +2,10 @@
 import json
 from pathlib import Path
 
-from openpilot.common.params import Params
+def Params():
+  # Keep selector state-machine tests runnable without the compiled params_pyx extension.
+  from openpilot.common.params import Params as ParamsImpl
+  return ParamsImpl()
 
 
 def boot_id():
