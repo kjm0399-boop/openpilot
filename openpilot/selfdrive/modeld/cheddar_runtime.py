@@ -99,7 +99,9 @@ def dump_bundle(bundle, path):
 def compile_bundle(onnx, output, cameras):
   import pickle
   import subprocess
-  runtime = activate(Path(output).parent / '.cheddar-runtime')
+  # Share the persistent runtime directory prepared by modeld; output may
+  # live in a temporary directory that is atomically renamed after compilation.
+  runtime = activate(Path(onnx).parent / '.cheddar-runtime')
   with open(onnx, 'rb') as stream:
     if hashlib.file_digest(stream, 'sha256').hexdigest() != MODEL_SHA256:
       raise ValueError('unexpected internal Scarab ONNX')
