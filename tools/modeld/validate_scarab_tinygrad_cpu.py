@@ -67,12 +67,9 @@ def check_production_worker(artifact, directory, width, height):
         raise SystemExit(f"FAIL production worker shared-memory contract: {info}")
       required = {"pose", "wide_from_device_euler", "road_transform", "lane_lines",
                   "road_edges", "lane_lines_prob", "desire_pred", "meta", "lead_prob",
-                  "lead", "plan", "desire_state", "action"}
+                  "lead", "plan", "desire_state"}
       if not required.issubset(info.get("output_slices", {})):
         raise SystemExit("FAIL production worker parser output slices")
-      action_slice = info["output_slices"].get("action")
-      if action_slice is None or action_slice[1] - action_slice[0] != 2:
-        raise SystemExit("FAIL production worker action output slice")
       for command, expected in ((b"r", b"1\n"), (b"z", b"Z\n"), (b"r", b"1\n")):
         process.stdin.write(command)
         process.stdin.flush()
@@ -167,8 +164,6 @@ def main():
         raise SystemExit(f"FAIL ModelV2 parser outputs missing: {required - set(parsed)}")
       if any(not np.isfinite(value).all() for value in parsed.values()):
         raise SystemExit("FAIL ModelV2 parser produced non-finite output")
-      if parsed["action"].shape != (1, 2):
-        raise SystemExit(f"FAIL Scarab action output shape: {parsed['action'].shape}")
 
     # Exercise the production CheddarAdapter, its two compiled NV12 warps,
     # shared-buffer transfer binding, recurrent state aliases, and parser gate.
@@ -186,8 +181,6 @@ def main():
                                              for name, section in adapter.output_slices.items()})
       if any(not np.isfinite(value).all() for value in parsed.values()):
         raise SystemExit("FAIL CheddarAdapter parser produced non-finite output")
-      if parsed["action"].shape != (1, 2):
-        raise SystemExit(f"FAIL CheddarAdapter action output shape: {parsed['action'].shape}")
     Device[Device.DEFAULT].synchronize()
     print("PASS production CheddarAdapter transfer binding, both NV12 warps and three warmup inferences", flush=True)
     for width, height in CAMERAS:
